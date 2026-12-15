@@ -1,0 +1,70 @@
+# HomeCinema
+
+HomeCinema объединяет веб-интерфейс Lampa, TorrServer и Android-клиент для телефона и телевизора. Сервер разворачивается на своей машине. JacRed используется для поиска раздач. Установив Android-приложение, укажите HTTPS-адрес своего HomeCinema на первом экране.
+
+## Android
+
+Понадобятся JDK 17, Gradle 8.11.1 и Android SDK Platform 36 с Build Tools 35.0.0 или новее. Укажите путь к SDK через `ANDROID_HOME` или `android-tv/local.properties`.
+
+```sh
+gradle -p android-tv testDebugUnitTest assembleDebug
+```
+
+Файл для локальной установки появится в `android-tv/build/outputs/apk/debug/HomeCinemaTV-debug.apk`. Чтобы сменить сервер, откройте «Адрес сервера» на экране ошибки подключения или зажмите кнопку меню пульта в приложении. Поддерживается HTTPS на порту 443 с сертификатом, которому доверяет Android.
+
+Публичная сборка имеет идентификатор `org.homecinema.tv` и устанавливается отдельно от прежней частной сборки. Для обновлений публичной версии используйте один и тот же ключ подписи и повышайте `versionCode` в `android-tv/build.gradle`.
+
+## Сервер
+
+На Linux понадобятся Python 3.11+, NGINX с модулем `auth_request`, systemd, FFmpeg с `ffprobe`, Node.js 20+ и TorrServer. Для базовой конфигурации нужен один экземпляр TorrServer на `127.0.0.1:8090`. Публичный адрес принимает HTTPS через NGINX.
+
+### Сборка веб-интерфейса
+
+Из корня HomeCinema соберите браузерный декодер и подготовьте статические файлы. В примере указан коммит Lampa, на котором проверялась подготовка.
+
+```sh
+npm --prefix server/web/browser-audio ci
+npm --prefix server/web/browser-audio run build
+git clone https://github.com/yumata/lampa.git ../lampa-upstream
+git -C ../lampa-upstream checkout a299315ae0c738e86c22c4b394dbddd7418cc699
+python3 -B server/web/prepare_lampa.py ../lampa-upstream ../lampa-site
+```
+
+Скрипт подготовит новый каталог. Передайте его содержимое в `/var/www/lampa`. Публичный сборщик подключает библиотеку, голосовой поиск Android, меню скачивания, главы и браузерный декодер. Расширенные патчи каталога из прежнего развёртывания остаются в `server/web`. Для них нужна совместимая базовая сборка Lampa с дополнительными точками интеграции.
+
+### Настройка
+
+1. Создайте `/etc/homecinema`. Скопируйте `server/server.env.example` в `/etc/homecinema/server.env` и задайте `HOMECINEMA_ORIGIN`, например `https://cinema.example.test`. Укажите свой адрес JacRed через `JACRED_URL`, если используете собственный экземпляр.
+2. Создайте пароль входа командой `sudo python3 server/create_login.py /etc/homecinema/password-login.json`. Она запросит пароль и сохранит только соль, хеш и ключ сессий в файле с правами `0600`.
+3. Поместите Python-файлы из `server/` в `/opt/homecinema/`, а `server/aiostreams/lampa.py` в `/opt/homecinema/aiostreams/`. Установите в `/etc/systemd/system/` файлы `homecinema-password.service`, `homecinema-download.service`, `homecinema-catalog.service` из `server/` и `homecinema-aio-lampa.service` из `server/aiostreams/`. Выполните `sudo systemctl daemon-reload` и `sudo systemctl enable --now homecinema-password homecinema-download homecinema-catalog homecinema-aio-lampa`.
+4. Скопируйте конфиги NGINX в `/etc/nginx/snippets/` под именами из таблицы. Создайте HTTPS-сайт на основе `server/nginx-site.conf.example` и укажите свой домен и сертификат. Проверьте конфигурацию командой `sudo nginx -t`, затем выполните `sudo systemctl reload nginx`.
+
+| Файл в проекте | Имя в `/etc/nginx/snippets/` |
+|---|---|
+| `server/homecinema-password.conf` | `homecinema-auth-locations.conf` |
+| `server/homecinema-download.conf` | `homecinema-download.conf` |
+| `server/aiostreams/nginx-lampa.conf` | `homecinema-lampa.conf` |
+| `server/aiostreams/nginx-proxy.conf` | `homecinema-aiostreams-proxy.conf` |
+
+Откройте корневой адрес в браузере, войдите с созданным паролем и проверьте поиск в Lampa. Приложение Android использует тот же адрес и пароль. Python-сервисы, TorrServer и дополнительные индексаторы слушают локальные порты.
+
+### Дополнительные интеграции
+
+- **Jackett и Prowlarr.** Задайте их адреса в `server.env`. Через `systemctl edit homecinema-catalog` добавьте в секцию `[Service]` строки `LoadCredential=jackett-api-key:/etc/homecinema/jackett-api-key` и `LoadCredential=prowlarr-api-key:/etc/homecinema/prowlarr-api-key` для подключаемых индексаторов. Сами файлы ключей храните на сервере с правами `0600`.
+- **AIOStreams.** Каталог работает без профиля AIOStreams. Для дополнительного поиска разверните `server/aiostreams/compose.yaml`. Скопируйте `server/aiostreams/.env.example` в `.env` в той же папке, укажите свой адрес и создайте секрет по документации AIOStreams. Передайте профиль через `LoadCredential=aiostreams-profile:/etc/homecinema/aiostreams-profile.json` в настройках `homecinema-aio-lampa`. Профиль содержит `uuid`, `password` и `encryptedPassword`. [AIOStreams](https://github.com/Viren070/AIOStreams)
+- **Отдельный экземпляр TorrServer для анализа.** При необходимости задайте `HOMECINEMA_PROBE_URL=http://127.0.0.1:18091` в `server.env`. На выделенном экземпляре анализатор удаляет временные записи после проверки. Основной экземпляр используется для воспроизведения.
+
+## Подписанный релиз
+
+Соберите `gradle -p android-tv assembleRelease` и подпишите результат своим ключом. Скрипт PowerShell `android-tv/package-release.ps1` принимает пути к Java, Android Build Tools, хранилищу ключа и файлу пароля. Для следующей версии передайте ему предыдущий подписанный APK через `-PreviousApk`, если его нет в `android-tv/build/release`.
+
+В GitHub Releases добавляются подписанный APK и примечания к выпуску. Для обновлений прямо из приложения используйте `server/publish_android_tv.py --root /var/www/lampa APK latest.json` на HTTPS-сервере. Скрипт проверяет контрольную сумму перед размещением.
+
+## Проверки и лицензии
+
+```sh
+PYTHONPATH=server python3 -B -m unittest discover -s server/aiostreams
+node --test server/web/homecinema-catalog.test.cjs
+```
+
+Условия сторонних компонентов и ссылки на исходники перечислены в [THIRD-PARTY.md](THIRD-PARTY.md). Перед выпуском модифицированной Lampa или APK сохраните уведомления соответствующих компонентов и выполните их условия распространения.

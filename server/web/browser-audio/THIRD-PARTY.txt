@@ -1,0 +1,11 @@
+HomeCinema's local audio decoder bundles Mediabunny, @mediabunny/ac3 and
+@mediabunny/dts 1.66.7, licensed under MPL-2.0. Their source and build
+instructions are available from the release packages and upstream repository:
+
+https://www.npmjs.com/package/mediabunny/v/1.66.7
+https://www.npmjs.com/package/@mediabunny/ac3/v/1.66.7
+https://www.npmjs.com/package/@mediabunny/dts/v/1.66.7
+https://github.com/Vanilagy/mediabunny
+
+The Dolby and DTS packages bundle FFmpeg under LGPL-2.1-or-later. Their package
+READMEs identify the corresponding FFmpeg revisions and build instructions.

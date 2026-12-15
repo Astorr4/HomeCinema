@@ -1,0 +1,151 @@
+.hc-torrent-row {
+    display: flex;
+    align-items: center;
+    gap: 0.42em;
+    padding-block: 0.22em;
+    padding-inline-end: 4px;
+}
+
+.hc-torrent-row + .hc-torrent-row {
+    border-top: 1px solid rgba(212, 235, 231, 0.13);
+}
+
+.torrent-item + .torrent-item {
+    margin-top: 0.5em;
+}
+
+.torrent-item + .torrent-item::before {
+    position: absolute;
+    inset-inline: 0;
+    top: -0.25em;
+    height: 1px;
+    background: rgba(212, 235, 231, 0.13);
+    pointer-events: none;
+    content: "";
+}
+
+.hc-torrent-row > .torrent-item {
+    flex: 1;
+    min-width: 0;
+}
+
+.hc-torrent-download {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex: 0 0 auto;
+    width: 2.55em;
+    height: 2.55em;
+    min-width: 44px;
+    min-height: 44px;
+    padding: 0;
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    border-radius: 0.62em;
+    color: #e5f5f3;
+    background: rgba(12, 24, 29, 0.44);
+    font: inherit;
+    cursor: pointer;
+}
+
+.hc-torrent-download__icon {
+    position: relative;
+    display: block;
+    width: 1.1em;
+    height: 1.1em;
+}
+
+.hc-torrent-download__icon::before,
+.hc-torrent-download__icon::after {
+    position: absolute;
+    left: 50%;
+    content: "";
+}
+
+.hc-torrent-download__icon::before {
+    top: 0;
+    width: 2px;
+    width: max(2px, 0.09em);
+    height: 0.62em;
+    border-radius: 1px;
+    background: currentColor;
+    transform: translateX(-50%);
+}
+
+.hc-torrent-download__icon::after {
+    top: 0.33em;
+    width: 0.34em;
+    height: 0.34em;
+    border-right: 2px solid currentColor;
+    border-bottom: 2px solid currentColor;
+    border-radius: 0 0 1px 0;
+    transform: translateX(-50%) rotate(45deg);
+}
+
+.hc-torrent-download__icon > span {
+    position: absolute;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    height: 0.34em;
+    box-sizing: border-box;
+    border: 2px solid currentColor;
+    border-top: 0;
+    border-radius: 0 0 0.2em 0.2em;
+}
+
+.hc-torrent-download.focus,
+.hc-torrent-download:hover,
+.hc-torrent-download:focus {
+    color: #172730;
+    background: #d3ebe3;
+}
+
+.hc-torrent-download.focus,
+.hc-torrent-download:focus {
+    outline: 2px solid #e8faf6;
+    outline-offset: 2px;
+}
+
+.hc-release-options {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5em;
+    margin-block: 0.5em;
+}
+
+.hc-release-card .torrent-item__ffprobe,
+.hc-release-card .torrent-item__details {
+    flex-wrap: wrap;
+}
+
+.hc-release-card .torrent-item__ffprobe > div {
+    max-width: 100%;
+    white-space: normal;
+    overflow-wrap: anywhere;
+}
+
+.hc-release-card .torrent-item__tracker {
+    min-width: 0;
+}
+
+.hc-release-audio-status:not(:empty) {
+    margin-block: 0.35em;
+    color: #d3ebe3;
+    font-size: 0.78em;
+}
+
+.hc-release-audio-check {
+    padding: 0.26em 0.5em;
+    border: 1px solid rgba(255, 255, 255, 0.24);
+    border-radius: 0.24em;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    cursor: pointer;
+}
+
+.hc-release-audio-check.focus,
+.hc-release-audio-check:focus-visible {
+    outline: 2px solid #e8faf6;
+    outline-offset: 2px;
+}

@@ -1,0 +1,96 @@
+.hc-device {
+    display: grid;
+    gap: 0.28em;
+    margin: 0.42em 0;
+    padding: 0.4em 0.62em;
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    border-radius: 0.62em;
+    background: rgba(12, 24, 29, 0.36);
+    color: #e8f4f3;
+    font-size: 0.75em;
+    line-height: 1.28;
+}
+
+.hc-device__facts,
+.hc-device__codecs {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.22em 0.5em;
+}
+
+.hc-device__title {
+    font-weight: 650;
+    overflow-wrap: anywhere;
+}
+
+.hc-device__fact,
+.hc-device__codec-label,
+.hc-device__codec-state,
+.hc-device__progress {
+    color: #c8d9da;
+}
+
+.hc-device__fact,
+.hc-device__codec-label,
+.hc-device__codec {
+    white-space: nowrap;
+}
+
+.hc-device__codec {
+    display: inline-flex;
+    align-items: baseline;
+    gap: 0.32em;
+    padding: 0.07em 0.42em;
+    border-radius: 0.37em;
+    background: rgba(255, 255, 255, 0.095);
+}
+
+.hc-device__codec-name {
+    font-weight: 600;
+}
+
+.hc-device__codec-label {
+    font-size: 0.93em;
+}
+
+.hc-device__progress:empty {
+    display: none;
+}
+
+.torrent-item__ffprobe > .m-audio {
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    box-sizing: border-box;
+}
+
+@media (max-width: 767px) {
+    .explorer__files .torrent-filter {
+        flex-wrap: wrap;
+        gap: 0.4em;
+        white-space: normal;
+    }
+
+    .explorer__files .torrent-filter .simple-button {
+        margin: 0;
+        min-width: 0;
+        max-width: 100%;
+    }
+
+    .explorer__files .torrent-filter .filter--sort,
+    .explorer__files .torrent-filter .filter--filter {
+        max-width: 60%;
+    }
+
+    .explorer__files .torrent-filter .simple-button > span {
+        flex-shrink: 0;
+    }
+
+    .explorer__files .torrent-filter .simple-button > div {
+        min-width: 0;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+}

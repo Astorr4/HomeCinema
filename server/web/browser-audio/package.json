@@ -1,0 +1,15 @@
+{
+  "name": "homecinema-browser-audio",
+  "private": true,
+  "scripts": {
+    "build": "esbuild browser-audio.js --bundle --format=iife --platform=browser --target=chrome90,firefox90,safari15 --minify --legal-comments=eof --outfile=dist/homecinema-browser-audio.js"
+  },
+  "dependencies": {
+    "@mediabunny/ac3": "1.66.7",
+    "@mediabunny/dts": "1.66.7",
+    "mediabunny": "1.66.7"
+  },
+  "devDependencies": {
+    "esbuild": "0.25.12"
+  }
+}

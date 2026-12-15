@@ -1,0 +1,25 @@
+<resources>
+    <color name="homecinema_launch_background">#1D1F20</color>
+    <style name="HomeCinemaTheme" parent="android:style/Theme.Material.NoActionBar">
+        <item name="android:windowBackground">#1D1F20</item>
+        <item name="android:colorAccent">#DCE7FF</item>
+        <item name="android:statusBarColor">#1D1F20</item>
+        <item name="android:navigationBarColor">#1D1F20</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar">false</item>
+        <item name="android:alertDialogTheme">@style/HomeCinemaDialog</item>
+    </style>
+
+    <style name="HomeCinemaLaunchBase" parent="HomeCinemaTheme">
+        <item name="android:windowBackground">@drawable/homecinema_launch</item>
+        <item name="android:statusBarColor">@color/homecinema_launch_background</item>
+        <item name="android:navigationBarColor">@color/homecinema_launch_background</item>
+    </style>
+
+    <style name="HomeCinemaLaunchTheme" parent="HomeCinemaLaunchBase" />
+
+    <style name="HomeCinemaDialog" parent="android:style/Theme.Material.Dialog.Alert">
+        <item name="android:colorBackground">#2B2E31</item>
+        <item name="android:colorAccent">#DCE7FF</item>
+    </style>
+</resources>

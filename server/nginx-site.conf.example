@@ -1,0 +1,8 @@
+server {
+    listen 443 ssl;
+    server_name cinema.example.test;
+    ssl_certificate /etc/letsencrypt/live/cinema.example.test/fullchain.pem;
+    ssl_certificate_key /etc/letsencrypt/live/cinema.example.test/privkey.pem;
+
+    include /etc/nginx/snippets/homecinema-lampa.conf;
+}

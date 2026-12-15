@@ -1,0 +1,340 @@
+#!/usr/bin/env bash
+set -Eeuo pipefail
+umask 022
+
+repo=https://github.com/Astorr4/HomeCinema.git
+lampa_commit=a299315ae0c738e86c22c4b394dbddd7418cc699
+torr_release=MatriX.152
+apk_release=v1.16
+apk_sha=abdc647a84e8fb4d4f9b90a560b62eae8545e6cac6fd976fe4d0a7de289450b6
+config=/etc/homecinema
+state=$config/installer-state
+app=/opt/homecinema
+web=/var/www/lampa
+acme=/var/lib/homecinema-acme
+site=/etc/nginx/sites-available/homecinema.conf
+enabled_site=/etc/nginx/sites-enabled/homecinema.conf
+units=(homecinema-torrserver homecinema-password homecinema-download homecinema-catalog homecinema-aio-lampa)
+snippets=(homecinema-auth-locations homecinema-download homecinema-lampa homecinema-aiostreams-proxy)
+
+fail() { printf 'Ошибка: %s\n' "$*" >&2; exit 1; }
+say() { printf '\n%s\n' "$*"; }
+
+if [[ ${1:-} == --help ]]; then
+    printf '%s\n' 'Установка HomeCinema на Ubuntu Server 24.04 LTS (amd64/arm64).' \
+        'Запустите от root в интерактивном терминале. Доступны публичный HTTPS и HTTPS в локальной сети.'
+    exit 0
+fi
+[[ $# == 0 ]] || fail 'Допустим только параметр --help.'
+[[ $EUID == 0 ]] || fail 'Откройте root-оболочку (sudo -i) и повторите команду.'
+[[ -r /etc/os-release ]] || fail 'Не удалось определить дистрибутив.'
+# shellcheck source=/dev/null
+. /etc/os-release
+[[ $ID == ubuntu && $VERSION_ID == 24.04 && -d /run/systemd/system ]] ||
+    fail 'Нужна виртуальная машина с Ubuntu Server 24.04 LTS и systemd.'
+case $(uname -m) in
+    x86_64) arch=amd64; torr_sha=0bb8209079ce8a4babe0ff07f3b92cea01bfe93c8741ecdc1b62d6e250e457bb ;;
+    aarch64) arch=arm64; torr_sha=4c4de4e0a3f3ecf7ad1efe233cf0287043e35381f1caa8a225dfa89a46c4b7d9 ;;
+    *) fail 'Поддерживаются только amd64 и arm64.' ;;
+esac
+[[ -t 1 ]] || fail 'Запустите установщик в интерактивном SSH-терминале.'
+exec 3<>/dev/tty
+exec 9>/run/lock/homecinema-installer.lock
+flock -n 9 || fail 'Уже запущен другой экземпляр установщика.'
+
+ask() {
+    local answer
+    printf '%s' "$1" >&3
+    IFS= read -r answer <&3 || fail 'Ввод прерван.'
+    printf '%s' "$answer"
+}
+
+valid_hostname() {
+    local name=$1
+    [[ ${#name} -le 253 && $name =~ ^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]([a-z0-9-]{0,61}[a-z0-9])?$ ]]
+}
+
+local_addresses() {
+    ip -o -4 addr show scope global | awk '{split($4, a, "/"); split(a[1], o, ".");
+        if (o[1] == 10 || (o[1] == 172 && o[2] >= 16 && o[2] <= 31) ||
+            (o[1] == 192 && o[2] == 168)) print a[1]}'
+}
+
+cert_kind=acme
+bind_ip=-
+source_ref=main
+if [[ -f $state ]]; then
+    [[ ! -L $state ]] || fail 'Файл состояния установки является ссылкой.'
+    IFS=' ' read -r mode host bind_ip cert_kind source_ref <"$state"
+    [[ $source_ref =~ ^[0-9a-f]{40}$ || $source_ref =~ ^[0-9a-f]{64}$ ]] ||
+        fail 'Не удалось прочитать сохранённую версию исходников.'
+    say "Продолжаю установку для https://$host с существующими настройками."
+else
+    occupied=("$config" "$app" "$web" "$site" "$enabled_site" "$acme")
+    for service in "${units[@]}"; do occupied+=("/etc/systemd/system/$service.service"); done
+    for snippet in "${snippets[@]}"; do occupied+=("/etc/nginx/snippets/$snippet.conf"); done
+    for path in "${occupied[@]}"; do
+        [[ ! -e $path && ! -L $path ]] || fail "Уже существует $path. Используйте чистую ВМ или настройте сервер вручную."
+    done
+    case $(ask "Доступ [1 — домен с Let's Encrypt, 2 — локальная сеть]: ") in
+        1|'') mode=public; host=$(ask 'Домен HomeCinema, например cinema.example.org: '); host=${host,,} ;;
+        2)
+            mode=lan
+            addresses=$(local_addresses)
+            [[ -n $addresses ]] || fail 'У виртуалки нет частного IPv4 из диапазонов 10/8, 172.16/12 или 192.168/16.'
+            default_ip=${addresses%%$'\n'*}
+            bind_ip=$(ask "Частный IPv4 этой ВМ [$default_ip]: ")
+            bind_ip=${bind_ip:-$default_ip}
+            host=$(ask "Локальное DNS-имя или Enter для https://$bind_ip: ")
+            host=${host:-$bind_ip}; host=${host,,}
+            case $(ask 'Сертификат [1 — создать локальный CA, 2 — использовать свой PEM]: ') in
+                1|'') cert_kind=local ;;
+                2) cert_kind=provided ;;
+                *) fail 'Выберите 1 или 2.' ;;
+            esac ;;
+        *) fail 'Выберите 1 или 2.' ;;
+    esac
+fi
+case "$mode:$cert_kind" in
+    public:acme)
+        if ! valid_hostname "$host" || [[ $bind_ip != - ]]; then
+            fail 'Введите корректный домен без https:// и пути.'
+        fi
+        ;;
+    lan:local|lan:provided)
+        local_addresses | grep -Fxq -- "$bind_ip" || fail 'Указанный частный IPv4 не назначен этой ВМ.'
+        [[ $host == "$bind_ip" ]] || valid_hostname "$host" || fail 'Введите корректное локальное DNS-имя.'
+        ;;
+    *) fail 'Неверный сохранённый режим установки.' ;;
+esac
+
+jacred=https://jacred.su
+if [[ -f $config/server.env ]]; then
+    grep -Fxq "HOMECINEMA_ORIGIN=https://$host" "$config/server.env" ||
+        fail 'Адрес в server.env отличается от сохранённого адреса установки.'
+else
+    custom=$(ask "URL JacRed [$jacred]: ")
+    jacred=${custom:-$jacred}
+    jacred=${jacred%/}
+    [[ $jacred =~ ^https://[a-zA-Z0-9.-]+(:[0-9]{1,5})?$ ]] || fail 'URL JacRed должен содержать HTTPS-адрес без пути и параметров.'
+fi
+if [[ $mode == public && ( ! -s /etc/letsencrypt/live/$host/fullchain.pem ||
+                          ! -s /etc/letsencrypt/live/$host/privkey.pem ) ]]; then
+    email=$(ask "Email для уведомлений Let's Encrypt: ")
+    [[ $email =~ ^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$ ]] || fail 'Введите корректный email.'
+fi
+
+packages=(ca-certificates curl ffmpeg git iproute2 nginx nodejs npm openssl python3 util-linux)
+[[ $mode != public ]] || packages+=(certbot)
+say 'Устанавливаю пакеты Ubuntu.'
+apt-get update
+DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends "${packages[@]}"
+if [[ ! -f $state ]]; then
+    for port in 8090 19091 19094 19095 19096; do
+        [[ -z $(ss -H -ltn "sport = :$port") ]] || fail "Порт $port уже занят."
+    done
+    nginx -t
+    if nginx -T 2>/dev/null | awk -v host="$host" '
+        $1 == "server_name" {
+            sub(/;.*/, "")
+            for (i = 2; i <= NF; i++) if ($i == host) used = 1
+        }
+        END { exit !used }'; then
+        fail "В NGINX уже есть виртуальный хост $host."
+    fi
+fi
+work=$(mktemp -d /var/www/.homecinema-build.XXXXXXXX)
+trap 'rm -rf -- "$work"' EXIT
+chmod 0711 "$work"
+
+checkout() {
+    local url=$1 ref=$2 dir=$3
+    git clone -q --depth 1 --no-tags --no-checkout "$url" "$dir"
+    git -C "$dir" fetch -q --depth 1 origin "$ref"
+    git -C "$dir" checkout -q --detach FETCH_HEAD
+}
+
+download() { curl --fail --silent --show-error --location --retry 3 --connect-timeout 15 --max-time 180 --output "$2" "$1"; }
+verify_sha() { printf '%s  %s\n' "$1" "$2" | sha256sum --check --status || fail "Не совпала контрольная сумма $2."; }
+
+say 'Подготавливаю HomeCinema и веб-интерфейс Lampa.'
+checkout "$repo" "$source_ref" "$work/source"
+revision=$(git -C "$work/source" rev-parse HEAD)
+server=$work/source/server
+if [[ ! -d $web ]]; then
+    checkout https://github.com/yumata/lampa.git "$lampa_commit" "$work/lampa"
+    audio=$server/web/browser-audio
+    install -d -o nobody "$work/npm-home"
+    chown -R nobody "$audio"
+    runuser -u nobody -- env HOME="$work/npm-home" npm --prefix "$audio" ci --ignore-scripts --no-fund --no-audit
+    runuser -u nobody -- env HOME="$work/npm-home" npm --prefix "$audio" run build
+    python3 -B "$server/web/prepare_lampa.py" "$work/lampa" "$work/web"
+    release_url=https://github.com/Astorr4/HomeCinema/releases/download/$apk_release
+    download "$release_url/HomeCinema.apk" "$work/HomeCinema.apk"
+    verify_sha "$apk_sha" "$work/HomeCinema.apk"
+    download "$release_url/latest.json" "$work/latest.json"
+    python3 -B "$server/publish_android_tv.py" --root "$work/web" "$work/HomeCinema.apk" "$work/latest.json"
+fi
+if [[ ! -x $app/bin/TorrServer ]]; then
+    download "https://github.com/YouROK/TorrServer/releases/download/$torr_release/TorrServer-linux-$arch" "$work/TorrServer"
+    verify_sha "$torr_sha" "$work/TorrServer"
+fi
+
+install -d -m 0700 "$config"
+if [[ ! -f $state ]]; then
+    printf '%s %s %s %s %s\n' "$mode" "$host" "$bind_ip" "$cert_kind" "$revision" >"$work/state"
+    install -m 0600 "$work/state" "$state"
+fi
+if [[ ! -f $config/server.env ]]; then
+    printf 'HOMECINEMA_ORIGIN=https://%s\nJACRED_URL=%s\n' "$host" "$jacred" >"$work/server.env"
+    install -m 0600 "$work/server.env" "$config/server.env"
+fi
+while [[ ! -f $config/password-login.json ]]; do
+    say 'Задайте пароль HomeCinema (от 12 символов). Имя пользователя не требуется.'
+    if python3 -B "$server/create_login.py" "$config/password-login.json" <&3; then
+        break
+    else
+        [[ $? == 2 && ! -e $config/password-login.json ]] || fail 'Не удалось завершить создание файла пароля.'
+    fi
+done
+
+install -d -m 0755 "$app" "$app/bin" "$app/aiostreams"
+install -m 0644 "$server"/*.py "$app/"
+install -m 0644 "$server/aiostreams/lampa.py" "$app/aiostreams/lampa.py"
+[[ ! -f $work/TorrServer ]] || install -m 0755 "$work/TorrServer" "$app/bin/TorrServer"
+[[ ! -d $work/web ]] || mv -T -- "$work/web" "$web"
+for unit in "${units[@]}"; do
+    unit_source=$server/$unit.service
+    [[ -f $unit_source ]] || unit_source=$server/aiostreams/$unit.service
+    install -m 0644 "$unit_source" "/etc/systemd/system/$unit.service"
+done
+install -m 0644 "$server/homecinema-password.conf" "/etc/nginx/snippets/${snippets[0]}.conf"
+install -m 0644 "$server/homecinema-download.conf" "/etc/nginx/snippets/${snippets[1]}.conf"
+install -m 0644 "$server/aiostreams/nginx-lampa.conf" "/etc/nginx/snippets/${snippets[2]}.conf"
+install -m 0644 "$server/aiostreams/nginx-proxy.conf" "/etc/nginx/snippets/${snippets[3]}.conf"
+systemctl daemon-reload
+systemctl enable --now "${units[@]}"
+
+write_site() {
+    local previous=$work/previous-site fresh_link=no
+    [[ ! -f $site ]] || cp -- "$site" "$previous"
+    install -m 0644 "$work/site.conf" "$site"
+    if [[ ! -e $enabled_site ]]; then
+        ln -s "$site" "$enabled_site"
+        fresh_link=yes
+    fi
+    if ! nginx -t; then
+        [[ $fresh_link != yes ]] || unlink "$enabled_site"
+        if [[ -f $previous ]]; then mv -f -- "$previous" "$site"; else unlink "$site"; fi
+        fail 'NGINX не принял конфигурацию HomeCinema.'
+    fi
+    [[ ! -f $previous ]] || unlink "$previous"
+    systemctl enable --now nginx
+    systemctl reload nginx
+}
+
+http_site() {
+    cat <<EOF
+server {
+    listen 80;
+    listen [::]:80;
+    server_name $host;
+    location ^~ /.well-known/acme-challenge/ { root $acme; }
+    location / { return $1; }
+}
+EOF
+}
+
+if [[ $mode == public ]]; then
+    cert=/etc/letsencrypt/live/$host/fullchain.pem
+    key=/etc/letsencrypt/live/$host/privkey.pem
+    install -d -m 0755 "$acme"
+    if [[ ! -s $cert || ! -s $key ]]; then
+        http_site '503' >"$work/site.conf"
+        write_site
+        certbot certonly --webroot -w "$acme" -d "$host" --cert-name "$host" --email "$email" \
+            --agree-tos --non-interactive --keep-until-expiring --deploy-hook 'systemctl reload nginx'
+    fi
+    systemctl enable --now certbot.timer
+    http_site "308 https://\$server_name\$request_uri" >"$work/site.conf"
+    tls_listen=$'    listen 443 ssl;\n    listen [::]:443 ssl;'
+    check_ip=127.0.0.1
+else
+    tls=$config/tls
+    install -d -m 0700 "$tls"
+    cert=$tls/server.crt
+    key=$tls/server.key
+    if [[ $host == "$bind_ip" ]]; then san=IP:$host; verify_name=-verify_ip
+    else san=DNS:$host; verify_name=-verify_hostname; fi
+    if [[ $cert_kind == provided ]]; then
+        if [[ ! -s $cert || ! -s $key ]]; then
+            supplied_cert=$(ask 'Абсолютный путь к PEM-сертификату и цепочке: ')
+            supplied_key=$(ask 'Абсолютный путь к приватному PEM-ключу без пароля: ')
+            [[ $supplied_cert == /* && $supplied_key == /* && -f $supplied_cert && -f $supplied_key ]] ||
+                fail 'Оба PEM-файла должны существовать на этой ВМ.'
+            openssl verify -partial_chain -trusted "$supplied_cert" "$verify_name" "$host" "$supplied_cert"
+            cert_pub=$(openssl x509 -in "$supplied_cert" -pubkey -noout)
+            key_pub=$(openssl pkey -in "$supplied_key" -passin pass: -pubout)
+            [[ $cert_pub == "$key_pub" ]] || fail 'Сертификат и приватный ключ не образуют пару.'
+            install -m 0644 "$supplied_cert" "$cert"
+            install -m 0600 "$supplied_key" "$key"
+        fi
+        trust_cert=$cert
+    else
+        trust_cert=$tls/homecinema-lan-ca.crt
+        [[ ! -e $tls/ca.key && ! -e $trust_cert ]] || [[ -s $tls/ca.key && -s $trust_cert ]] ||
+            fail 'Неполная пара локального CA. Восстановите её из резервной копии.'
+        if [[ ! -s $trust_cert ]]; then
+            (umask 077; openssl req -x509 -newkey rsa:3072 -nodes -days 3650 -sha256 \
+                -subj '/CN=HomeCinema LAN CA' -addext 'basicConstraints=critical,CA:TRUE,pathlen:0' \
+                -addext 'keyUsage=critical,keyCertSign,cRLSign' -keyout "$work/ca.key" -out "$work/ca.crt")
+            install -m 0600 "$work/ca.key" "$tls/ca.key"
+            install -m 0644 "$work/ca.crt" "$trust_cert"
+        fi
+        if [[ ! -s $key ]] || ! openssl x509 -checkend 2592000 -noout -in "$cert" >/dev/null 2>&1; then
+            (umask 077; openssl req -new -newkey rsa:2048 -nodes -subj "/CN=$host" \
+                -keyout "$work/server.key" -out "$work/server.csr")
+            printf 'subjectAltName=%s\nbasicConstraints=critical,CA:FALSE\nkeyUsage=critical,digitalSignature,keyEncipherment\nextendedKeyUsage=serverAuth\n' "$san" >"$work/tls.ext"
+            openssl x509 -req -in "$work/server.csr" -CA "$trust_cert" -CAkey "$tls/ca.key" \
+                -set_serial "0x$(openssl rand -hex 16)" -days 397 -sha256 -extfile "$work/tls.ext" -out "$work/server.crt"
+            install -m 0600 "$work/server.key" "$key"
+            install -m 0644 "$work/server.crt" "$cert"
+        fi
+    fi
+    : >"$work/site.conf"
+    tls_listen="    listen $bind_ip:443 ssl;"
+    check_ip=$bind_ip
+fi
+
+cat >>"$work/site.conf" <<EOF
+server {
+$tls_listen
+    server_name $host;
+    ssl_certificate $cert;
+    ssl_certificate_key $key;
+    ssl_protocols TLSv1.2 TLSv1.3;
+    include /etc/nginx/snippets/homecinema-lampa.conf;
+}
+EOF
+write_site
+
+check_site=(--fail --silent --show-error --max-time 5 --noproxy '*' --resolve "$host:443:$check_ip")
+if [[ $mode == lan ]]; then check_site+=(--cacert "$trust_cert"); fi
+ready=no
+for (( attempt=0; attempt<12; attempt++ )); do
+    if curl -fsS --max-time 3 --noproxy '*' http://127.0.0.1:8090/echo >/dev/null &&
+       curl "${check_site[@]}" "https://$host/" >"$work/login.html" &&
+       grep -q 'name="password"' "$work/login.html"; then
+        ready=yes
+        break
+    fi
+    sleep 1
+done
+[[ $ready == yes ]] || fail 'Не прошла проверка HTTPS-входа или TorrServer. Проверьте NGINX и journalctl -u homecinema-torrserver -u homecinema-password.'
+
+say "HomeCinema готов: https://$host/"
+printf 'Android APK: https://%s/HomeCinema.apk\n' "$host"
+if [[ $cert_kind == local ]]; then
+    printf 'Публичный сертификат локального CA: %s\n' "$trust_cert"
+    printf '%s\n' 'Импортируйте этот .crt в доверенные сертификаты клиентских устройств. Приватный ca.key оставьте на сервере.'
+fi

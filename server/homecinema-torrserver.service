@@ -1,0 +1,17 @@
+[Unit]
+Description=TorrServer for HomeCinema
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+ExecStart=/opt/homecinema/bin/TorrServer --ip 127.0.0.1 --port 8090 --path %S/homecinema-torrserver
+DynamicUser=yes
+StateDirectory=homecinema-torrserver
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+Restart=on-failure
+
+[Install]
+WantedBy=multi-user.target

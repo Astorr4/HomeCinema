@@ -216,6 +216,12 @@ say 'Подготавливаю HomeCinema и веб-интерфейс Lampa.'
 checkout "$repo" "$source_ref" "$work/source"
 revision=$(git -C "$work/source" rev-parse HEAD)
 server=$work/source/server
+if [[ -f $config/installation-id ]]; then
+    IFS= read -r installation_id <"$config/installation-id"
+    [[ $installation_id =~ ^[0-9a-f]{32}$ ]] || fail 'Не удалось прочитать идентификатор установки.'
+else
+    installation_id=$(openssl rand -hex 16)
+fi
 if [[ ! -d $web || $update == yes ]]; then
     checkout https://github.com/yumata/lampa.git "$lampa_commit" "$work/lampa"
     audio=$server/web/browser-audio
@@ -223,7 +229,8 @@ if [[ ! -d $web || $update == yes ]]; then
     chown -R nobody "$audio"
     runuser -u nobody -- env HOME="$work/npm-home" npm --prefix "$audio" ci --ignore-scripts --no-fund --no-audit
     runuser -u nobody -- env HOME="$work/npm-home" npm --prefix "$audio" run build
-    python3 -B "$server/web/prepare_lampa.py" "$work/lampa" "$work/web"
+    python3 -B "$server/web/prepare_lampa.py" "$work/lampa" "$work/web" \
+        --origin "https://$host" --installation-id "$installation_id"
     if [[ -f $web/HomeCinema.apk && -f $web/homecinema-updates/latest.json ]]; then
         cp -a -- "$web/HomeCinema.apk" "$web/homecinema-updates" "$work/web/"
     else
@@ -240,6 +247,10 @@ if [[ ! -x $app/bin/TorrServer ]]; then
 fi
 
 install -d -m 0700 "$config"
+if [[ ! -f $config/installation-id ]]; then
+    printf '%s\n' "$installation_id" >"$work/installation-id"
+    install -m 0600 "$work/installation-id" "$config/installation-id"
+fi
 if [[ ! -f $state ]]; then
     printf '%s %s %s %s %s\n' "$mode" "$host" "$bind_ip" "$cert_kind" "$revision" >"$work/state"
     install -m 0600 "$work/state" "$state"

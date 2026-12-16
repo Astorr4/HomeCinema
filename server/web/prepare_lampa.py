@@ -2,6 +2,7 @@
 
 import argparse
 import hashlib
+import json
 from pathlib import Path
 import re
 import shutil
@@ -84,7 +85,7 @@ def preserve_public_client(app):
     return app
 
 
-def prepare(source, output, audio):
+def prepare(source, output, audio, origin=None, installation_id=None):
     source = source.resolve()
     output = output.resolve()
     if source == output or source in output.parents or output.exists():
@@ -93,6 +94,13 @@ def prepare(source, output, audio):
     audio_data = audio.read_bytes()
 
     assets = {name: (WEB / name).read_bytes() for name in ASSETS}
+    if origin and installation_id:
+        profile = json.dumps({"origin": origin, "id": installation_id}, ensure_ascii=True)
+        name = "homecinema-startup.js"
+        marker = b"null /* installation profile */"
+        if assets[name].count(marker) != 1:
+            raise ValueError("Expected one HomeCinema installation profile placeholder")
+        assets[name] = assets[name].replace(marker, profile.encode("ascii"))
     assets[ANDROID_BRIDGE.name] = ANDROID_BRIDGE.read_bytes()
     assets["homecinema-browser-audio.js"] = audio_data
     version = {name: revision(data) for name, data in assets.items()}
@@ -132,5 +140,9 @@ if __name__ == "__main__":
     cli.add_argument("lampa", type=Path)
     cli.add_argument("output", type=Path)
     cli.add_argument("--audio", type=Path, default=WEB / "browser-audio/dist/homecinema-browser-audio.js")
+    cli.add_argument("--origin")
+    cli.add_argument("--installation-id")
     args = cli.parse_args()
-    prepare(args.lampa, args.output, args.audio)
+    if bool(args.origin) != bool(args.installation_id):
+        cli.error("--origin and --installation-id must be supplied together")
+    prepare(args.lampa, args.output, args.audio, args.origin, args.installation_id)

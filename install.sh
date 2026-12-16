@@ -14,7 +14,7 @@ web=/var/www/lampa
 acme=/var/lib/homecinema-acme
 site=/etc/nginx/sites-available/homecinema.conf
 enabled_site=/etc/nginx/sites-enabled/homecinema.conf
-units=(homecinema-torrserver homecinema-password homecinema-download homecinema-catalog homecinema-aio-lampa)
+units=(homecinema-torrserver homecinema-password homecinema-download homecinema-search homecinema-tmdb homecinema-catalog homecinema-aio-lampa)
 snippets=(homecinema-auth-locations homecinema-download homecinema-lampa homecinema-aiostreams-proxy)
 
 fail() { printf 'Ошибка: %s\n' "$*" >&2; exit 1; }
@@ -22,10 +22,15 @@ say() { printf '\n%s\n' "$*"; }
 
 if [[ ${1:-} == --help ]]; then
     printf '%s\n' 'Установка HomeCinema на Ubuntu Server 24.04 LTS (amd64/arm64).' \
-        'Запустите от root в интерактивном терминале. Доступны публичный HTTPS и HTTPS в локальной сети.'
+        'Запустите от root в интерактивном терминале. Для обновления используйте --update.'
     exit 0
 fi
-[[ $# == 0 ]] || fail 'Допустим только параметр --help.'
+update=no
+case "$#:${1:-}" in
+    0:) ;;
+    1:--update) update=yes ;;
+    *) fail 'Допустимы параметры --help и --update.' ;;
+esac
 [[ $EUID == 0 ]] || fail 'Откройте root-оболочку (sudo -i) и повторите команду.'
 [[ -r /etc/os-release ]] || fail 'Не удалось определить дистрибутив.'
 # shellcheck source=/dev/null
@@ -68,8 +73,10 @@ if [[ -f $state ]]; then
     IFS=' ' read -r mode host bind_ip cert_kind source_ref <"$state"
     [[ $source_ref =~ ^[0-9a-f]{40}$ || $source_ref =~ ^[0-9a-f]{64}$ ]] ||
         fail 'Не удалось прочитать сохранённую версию исходников.'
+    [[ $update == no ]] || source_ref=main
     say "Продолжаю установку для https://$host с существующими настройками."
 else
+    [[ $update == no ]] || fail 'Обновление доступно после первой установки.'
     occupied=("$config" "$app" "$web" "$site" "$enabled_site" "$acme")
     for service in "${units[@]}"; do occupied+=("/etc/systemd/system/$service.service"); done
     for snippet in "${snippets[@]}"; do occupied+=("/etc/nginx/snippets/$snippet.conf"); done
@@ -112,11 +119,6 @@ jacred=https://jacred.su
 if [[ -f $config/server.env ]]; then
     grep -Fxq "HOMECINEMA_ORIGIN=https://$host" "$config/server.env" ||
         fail 'Адрес в server.env отличается от сохранённого адреса установки.'
-else
-    custom=$(ask "URL JacRed [$jacred]: ")
-    jacred=${custom:-$jacred}
-    jacred=${jacred%/}
-    [[ $jacred =~ ^https://[a-zA-Z0-9.-]+(:[0-9]{1,5})?$ ]] || fail 'URL JacRed должен содержать HTTPS-адрес без пути и параметров.'
 fi
 if [[ $mode == public && ( ! -s /etc/letsencrypt/live/$host/fullchain.pem ||
                           ! -s /etc/letsencrypt/live/$host/privkey.pem ) ]]; then
@@ -124,13 +126,13 @@ if [[ $mode == public && ( ! -s /etc/letsencrypt/live/$host/fullchain.pem ||
     [[ $email =~ ^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$ ]] || fail 'Введите корректный email.'
 fi
 
-packages=(ca-certificates curl ffmpeg git iproute2 nginx nodejs npm openssl python3 util-linux)
+packages=(ca-certificates curl docker.io docker-compose-v2 ffmpeg git iproute2 nginx nodejs npm openssl python3 util-linux)
 [[ $mode != public ]] || packages+=(certbot)
 say 'Устанавливаю пакеты Ubuntu.'
 apt-get update
 DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends "${packages[@]}"
 if [[ ! -f $state ]]; then
-    for port in 8090 19091 19094 19095 19096; do
+    for port in 8090 9117 19091 19092 19094 19095 19096 19097; do
         [[ -z $(ss -H -ltn "sport = :$port") ]] || fail "Порт $port уже занят."
     done
     nginx -t
@@ -144,8 +146,61 @@ if [[ ! -f $state ]]; then
     fi
 fi
 work=$(mktemp -d /var/www/.homecinema-build.XXXXXXXX)
-trap 'rm -rf -- "$work"' EXIT
 chmod 0711 "$work"
+rollback=no
+web_switched=no
+jacred_changed=no
+previous_web=
+new_units=()
+active_units=()
+paths=()
+
+cleanup() {
+    local status=$? path unit
+    trap - EXIT
+    set +e
+    if [[ $rollback == yes ]]; then
+        say 'Восстанавливаю предыдущую версию HomeCinema.'
+        local restore_failed=no
+        if [[ $web_switched == yes ]]; then
+            mv -T -- "$web" "$work/rejected-web" || restore_failed=yes
+        fi
+        if [[ -n $previous_web && -d $previous_web/site ]]; then
+            mv -T -- "$previous_web/site" "$web" || restore_failed=yes
+        fi
+        for unit in "${new_units[@]}"; do
+            if [[ -f /etc/systemd/system/$unit.service ]]; then
+                systemctl disable --now "$unit" || restore_failed=yes
+            fi
+        done
+        if [[ $jacred_changed == yes && ! -f $work/backup$app/jacred-compose.yaml ]]; then
+            docker compose --project-name homecinema-jacred --file "$app/jacred-compose.yaml" down || restore_failed=yes
+        fi
+        for path in "${paths[@]}"; do
+            if [[ -e $work/backup$path || -L $work/backup$path ]]; then
+                cp -aT -- "$work/backup$path" "$path" || restore_failed=yes
+            else
+                rm -f -- "$path" || restore_failed=yes
+            fi
+        done
+        systemctl daemon-reload || restore_failed=yes
+        if [[ $jacred_changed == yes && -f $work/backup$app/jacred-compose.yaml ]]; then
+            docker compose --project-name homecinema-jacred --file "$app/jacred-compose.yaml" up -d || restore_failed=yes
+        fi
+        if (( ${#active_units[@]} )); then
+            systemctl restart "${active_units[@]}" || restore_failed=yes
+        fi
+        nginx -t && systemctl reload nginx || restore_failed=yes
+        if [[ $restore_failed == yes ]]; then
+            printf 'Откат завершился с ошибкой. Резервные файлы: %s и %s\n' "$work" "$previous_web" >&2
+            exit "$status"
+        fi
+    fi
+    [[ -z $previous_web ]] || rm -rf -- "$previous_web"
+    rm -rf -- "$work"
+    exit "$status"
+}
+trap cleanup EXIT
 
 checkout() {
     local url=$1 ref=$2 dir=$3
@@ -161,7 +216,7 @@ say 'Подготавливаю HomeCinema и веб-интерфейс Lampa.'
 checkout "$repo" "$source_ref" "$work/source"
 revision=$(git -C "$work/source" rev-parse HEAD)
 server=$work/source/server
-if [[ ! -d $web ]]; then
+if [[ ! -d $web || $update == yes ]]; then
     checkout https://github.com/yumata/lampa.git "$lampa_commit" "$work/lampa"
     audio=$server/web/browser-audio
     install -d -o nobody "$work/npm-home"
@@ -169,11 +224,15 @@ if [[ ! -d $web ]]; then
     runuser -u nobody -- env HOME="$work/npm-home" npm --prefix "$audio" ci --ignore-scripts --no-fund --no-audit
     runuser -u nobody -- env HOME="$work/npm-home" npm --prefix "$audio" run build
     python3 -B "$server/web/prepare_lampa.py" "$work/lampa" "$work/web"
-    release_url=https://github.com/Astorr4/HomeCinema/releases/download/$apk_release
-    download "$release_url/HomeCinema.apk" "$work/HomeCinema.apk"
-    verify_sha "$apk_sha" "$work/HomeCinema.apk"
-    download "$release_url/latest.json" "$work/latest.json"
-    python3 -B "$server/publish_android_tv.py" --root "$work/web" "$work/HomeCinema.apk" "$work/latest.json"
+    if [[ -f $web/HomeCinema.apk && -f $web/homecinema-updates/latest.json ]]; then
+        cp -a -- "$web/HomeCinema.apk" "$web/homecinema-updates" "$work/web/"
+    else
+        release_url=https://github.com/Astorr4/HomeCinema/releases/download/$apk_release
+        download "$release_url/HomeCinema.apk" "$work/HomeCinema.apk"
+        verify_sha "$apk_sha" "$work/HomeCinema.apk"
+        download "$release_url/latest.json" "$work/latest.json"
+        python3 -B "$server/publish_android_tv.py" --root "$work/web" "$work/HomeCinema.apk" "$work/latest.json"
+    fi
 fi
 if [[ ! -x $app/bin/TorrServer ]]; then
     download "https://github.com/YouROK/TorrServer/releases/download/$torr_release/TorrServer-linux-$arch" "$work/TorrServer"
@@ -198,11 +257,35 @@ while [[ ! -f $config/password-login.json ]]; do
     fi
 done
 
+if [[ $update == yes ]]; then
+    install -d -m 0700 "$work/backup"
+    paths=("$site" "$enabled_site" "$app/bin/TorrServer" "$app/aiostreams/lampa.py" "$app/jacred-compose.yaml")
+    for source_file in "$server"/*.py; do paths+=("$app/${source_file##*/}"); done
+    for snippet in "${snippets[@]}"; do paths+=("/etc/nginx/snippets/$snippet.conf"); done
+    for unit in "${units[@]}"; do
+        unit_file=/etc/systemd/system/$unit.service
+        paths+=("$unit_file")
+        if [[ ! -e $unit_file ]]; then new_units+=("$unit"); fi
+        if systemctl is-active --quiet "$unit"; then active_units+=("$unit"); fi
+    done
+    for path in "${paths[@]}"; do
+        if [[ -e $path || -L $path ]]; then cp -a --parents -- "$path" "$work/backup"; fi
+    done
+    rollback=yes
+fi
+
 install -d -m 0755 "$app" "$app/bin" "$app/aiostreams"
 install -m 0644 "$server"/*.py "$app/"
 install -m 0644 "$server/aiostreams/lampa.py" "$app/aiostreams/lampa.py"
 [[ ! -f $work/TorrServer ]] || install -m 0755 "$work/TorrServer" "$app/bin/TorrServer"
-[[ ! -d $work/web ]] || mv -T -- "$work/web" "$web"
+install -d -m 0755 "$app/jacred-config" "$app/jacred-data"
+install -m 0644 "$server/jacred-compose.yaml" "$app/jacred-compose.yaml"
+if [[ ! -f $app/jacred-config/init.yaml ]]; then
+    install -m 0644 "$server/jacred-init.yaml" "$app/jacred-config/init.yaml"
+fi
+systemctl enable --now docker
+jacred_changed=yes
+docker compose --project-name homecinema-jacred --file "$app/jacred-compose.yaml" up -d
 for unit in "${units[@]}"; do
     unit_source=$server/$unit.service
     [[ -f $unit_source ]] || unit_source=$server/aiostreams/$unit.service
@@ -214,6 +297,9 @@ install -m 0644 "$server/aiostreams/nginx-lampa.conf" "/etc/nginx/snippets/${sni
 install -m 0644 "$server/aiostreams/nginx-proxy.conf" "/etc/nginx/snippets/${snippets[3]}.conf"
 systemctl daemon-reload
 systemctl enable --now "${units[@]}"
+if [[ $update == yes ]]; then
+    systemctl restart "${units[@]}"
+fi
 
 write_site() {
     local previous=$work/previous-site fresh_link=no
@@ -318,19 +404,42 @@ $tls_listen
 EOF
 write_site
 
+if [[ -d $work/web ]]; then
+    if [[ -d $web ]]; then
+        previous_web=$(mktemp -d /var/www/.homecinema-previous.XXXXXXXX)
+        mv -T -- "$web" "$previous_web/site"
+        if ! mv -T -- "$work/web" "$web"; then
+            mv -T -- "$previous_web/site" "$web"
+            fail 'Не удалось переключить каталог сайта.'
+        fi
+    else
+        mv -T -- "$work/web" "$web"
+    fi
+    web_switched=yes
+fi
+
 check_site=(--fail --silent --show-error --max-time 5 --noproxy '*' --resolve "$host:443:$check_ip")
 if [[ $mode == lan ]]; then check_site+=(--cacert "$trust_cert"); fi
 ready=no
 for (( attempt=0; attempt<12; attempt++ )); do
     if curl -fsS --max-time 3 --noproxy '*' http://127.0.0.1:8090/echo >/dev/null &&
        curl "${check_site[@]}" "https://$host/" >"$work/login.html" &&
-       grep -q 'name="password"' "$work/login.html"; then
+       grep -q 'name="password"' "$work/login.html" &&
+       curl -fsS --max-time 5 --noproxy '*' http://127.0.0.1:19092/api/v2.0/indexers/all/results >"$work/search.json" &&
+       python3 -c 'import json,sys; sys.exit(not isinstance(json.load(sys.stdin).get("Results"), list))' <"$work/search.json" &&
+       [[ $(curl -sS --max-time 3 --noproxy '*' -o /dev/null -w '%{http_code}' \
+            http://127.0.0.1:19097/homecinema-tmdb/movie/popular) == 400 ]]; then
         ready=yes
         break
     fi
     sleep 1
 done
-[[ $ready == yes ]] || fail 'Не прошла проверка HTTPS-входа или TorrServer. Проверьте NGINX и journalctl -u homecinema-torrserver -u homecinema-password.'
+[[ $ready == yes ]] || fail 'Не прошла проверка HTTPS-входа, TorrServer, поиска или прокси каталога. Проверьте NGINX и журнал служб HomeCinema.'
+if [[ $update == yes ]]; then
+    printf '%s %s %s %s %s\n' "$mode" "$host" "$bind_ip" "$cert_kind" "$revision" >"$work/state"
+    install -m 0600 "$work/state" "$state"
+fi
+rollback=no
 
 say "HomeCinema готов: https://$host/"
 printf 'Android APK: https://%s/HomeCinema.apk\n' "$host"

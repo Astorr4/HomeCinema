@@ -12,10 +12,8 @@ def patch(source):
             raise ValueError(f"Expected one voice-search integration point: {old[:90]}")
         source = source.replace(old, new, 1)
 
-    replace(
-        '''  function voiceStart() {
-    if (checkVersion(25)) AndroidJS.voiceStart();else Lampa.Noty.show("Работает только на Android TV");
-  }''',
+    source, changes = re.subn(
+        r"  function voiceStart\(\) \{\n[^\n]+AndroidJS\.voiceStart\(\);[^\n]+\n  \}",
         '''  function voiceStart(callback, language) {
     if (window.homecinemaNative) {
       if (!window.homecinemaNative.voiceSearch) {
@@ -32,7 +30,10 @@ def patch(source):
       Lampa.Noty.show("Работает только на Android TV");
     }
   }''',
+        source,
     )
+    if changes != 1:
+        raise ValueError("Expected one Android voice-search entry point")
     replace(
         "    var recognition;\n    var simple =",
         '''    var recognition;

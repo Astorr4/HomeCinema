@@ -1,5 +1,5 @@
 .welcome {
-    background: #1d1f20 url("/homecinema-welcome-icon.png") no-repeat center;
+    background: #1d1f20 url("/homecinema-welcome-icon.png?v=be372c13af082a4b957f") no-repeat center;
     background-size: 42vmin;
     background-size: min(42vmin, 432px);
 }

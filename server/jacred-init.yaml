@@ -1,0 +1,4 @@
+listenport: 9117
+opensync: false
+syncapi: ""
+synctrackers: [rutor, rutracker, nnmclub, bitru, knaben, leproduction, aniliberty, subsplease, lostfilm, viruseproject]

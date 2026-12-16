@@ -1,0 +1,17 @@
+[Unit]
+Description=HomeCinema search gateway
+After=network-online.target docker.service
+
+[Service]
+Type=simple
+EnvironmentFile=/etc/homecinema/server.env
+ExecStart=/usr/bin/python3 -B /opt/homecinema/search_gateway.py
+DynamicUser=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+NoNewPrivileges=yes
+Restart=on-failure
+
+[Install]
+WantedBy=multi-user.target

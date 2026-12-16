@@ -1,0 +1,10 @@
+services:
+  jacred:
+    image: ghcr.io/jacred-fdb/jacred@sha256:caac8ada28aa5bfd9087face0094221ba9a1bc6b86f5d8158f38bad7104d3b8e
+    restart: unless-stopped
+    mem_limit: 2g
+    ports:
+      - "127.0.0.1:9117:9117"
+    volumes:
+      - ./jacred-config:/app/config
+      - ./jacred-data:/app/Data

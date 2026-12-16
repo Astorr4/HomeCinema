@@ -1,0 +1,441 @@
+diff --git a/app.min.js b/app.min.js
+--- a/app.min.js
++++ b/app.min.js
+@@ -3331,7 +3331,7 @@
+ 
+   var html$2h = "<div class=\"card-episode selector layer--visible layer--render\">\n    <div class=\"card-episode__body\">\n        <div class=\"full-episode\">\n            <div class=\"full-episode__img\">\n                <img />\n            </div>\n\n            <div class=\"full-episode__body\">\n                <div class=\"full-episode__num\">{num}</div>\n                <div class=\"full-episode__name\">{name}</div>\n                <div class=\"full-episode__date\">{date}</div>\n            </div>\n        </div>\n    </div>\n    <div class=\"card-episode__footer\">\n        <div class=\"card__imgbox\">\n            <div class=\"card__view\">\n                <img class=\"card__img\" />\n            </div>\n        </div>\n\n        <div class=\"card__left\">\n            <div class=\"card__title\">{title}</div>\n            <div class=\"card__age\">{release_year}</div>\n        </div>\n    </div>\n</div>";
+ 
+-  var html$2g = "<div class=\"full-start-new\">\n\n    <div class=\"full-start-new__body\">\n        <div class=\"full-start-new__left\">\n            <div class=\"full-start-new__poster\">\n                <img class=\"full-start-new__img full--poster\" />\n            </div>\n        </div>\n\n        <div class=\"full-start-new__right\">\n            <div class=\"full-start-new__head\"></div>\n            <div class=\"full-start-new__title\">{title}</div>\n            <div class=\"full-start-new__tagline full--tagline\">{tagline}</div>\n            <div class=\"full-start-new__rate-line\">\n                <div class=\"full-start__rate rate--tmdb\"><div>{rating}</div><div class=\"source--name\">TMDB</div></div>\n                <div class=\"full-start__rate rate--imdb hide\"><div></div><div>IMDB</div></div>\n                <div class=\"full-start__rate rate--kp hide\"><div></div><div>KP</div></div>\n\n                <div class=\"full-start__pg hide\"></div>\n                <div class=\"full-start__status hide\"></div>\n            </div>\n            <div class=\"full-start-new__details\"></div>\n            <div class=\"full-start-new__reactions\">\n                <div>#{reactions_none}</div>\n            </div>\n\n            <div class=\"full-start-new__buttons\">\n                <div class=\"full-start__button selector button--play\">\n                    <svg><use xlink:href=\"#sprite-play\"></use></svg>\n\n                    <span>#{title_watch}</span>\n                </div>\n\n                <div class=\"full-start__button selector button--book\">\n                    <svg width=\"21\" height=\"32\" viewBox=\"0 0 21 32\" fill=\"none\" xmlns=\"http://www.w3.org/2000/svg\">\n                        <path d=\"M2 1.5H19C19.2761 1.5 19.5 1.72386 19.5 2V27.9618C19.5 28.3756 19.0261 28.6103 18.697 28.3595L12.6212 23.7303C11.3682 22.7757 9.63183 22.7757 8.37885 23.7303L2.30302 28.3595C1.9739 28.6103 1.5 28.3756 1.5 27.9618V2C1.5 1.72386 1.72386 1.5 2 1.5Z\" stroke=\"currentColor\" stroke-width=\"2.5\"/>\n                    </svg>\n\n                    <span>#{settings_input_links}</span>\n                </div>\n\n                <div class=\"full-start__button selector button--reaction\">\n                    <svg><use xlink:href=\"#sprite-reaction\"></use></svg>           \n\n                    <span>#{title_reactions}</span>\n                </div>\n\n                <div class=\"full-start__button selector button--subscribe hide\">\n                    <svg viewBox=\"0 0 25 30\" fill=\"none\" xmlns=\"http://www.w3.org/2000/svg\">\n                        <path d=\"M6.01892 24C6.27423 27.3562 9.07836 30 12.5 30C15.9216 30 18.7257 27.3562 18.981 24H15.9645C15.7219 25.6961 14.2632 27 12.5 27C10.7367 27 9.27804 25.6961 9.03542 24H6.01892Z\" fill=\"currentColor\"></path>\n                        <path d=\"M3.81972 14.5957V10.2679C3.81972 5.41336 7.7181 1.5 12.5 1.5C17.2819 1.5 21.1803 5.41336 21.1803 10.2679V14.5957C21.1803 15.8462 21.5399 17.0709 22.2168 18.1213L23.0727 19.4494C24.2077 21.2106 22.9392 23.5 20.9098 23.5H4.09021C2.06084 23.5 0.792282 21.2106 1.9273 19.4494L2.78317 18.1213C3.46012 17.0709 3.81972 15.8462 3.81972 14.5957Z\" stroke=\"currentColor\" stroke-width=\"2.6\"></path>\n                    </svg>\n\n                    <span>#{title_subscribe}</span>\n                </div>\n\n                <div class=\"full-start__button selector button--options\">\n                    <svg><use xlink:href=\"#sprite-dots\"></use></svg>\n                </div>\n            </div>\n        </div>\n    </div>\n\n    <div class=\"hide buttons--container\">\n        <div class=\"full-start__button view--torrent hide\">\n            <svg><use xlink:href=\"#sprite-torrent\"></use></svg>\n\n            <span>#{full_torrents}</span>\n        </div>\n\n        <div class=\"full-start__button selector view--trailer\">\n            <svg><use xlink:href=\"#sprite-trailer\"></use></svg>\n\n            <span>#{full_trailers}</span>\n        </div>\n    </div>\n</div>";
++  var html$2g = "<div class=\"full-start-new\">\n\n    <div class=\"full-start-new__body\">\n        <div class=\"full-start-new__left\">\n            <div class=\"full-start-new__poster\">\n                <img class=\"full-start-new__img full--poster\" />\n            </div>\n        </div>\n\n        <div class=\"full-start-new__right\">\n            <div class=\"full-start-new__head\"></div>\n            <div class=\"full-start-new__title\">{title}</div>\n            <div class=\"full-start-new__tagline full--tagline\">{tagline}</div>\n            <div class=\"full-start-new__rate-line\">\n                <div class=\"full-start__rate rate--tmdb\"><div>{rating}</div><div class=\"source--name\">TMDB</div></div>\n                <div class=\"full-start__rate rate--imdb hide\"><div></div><div>IMDB</div></div>\n                <div class=\"full-start__rate rate--kp hide\"><div></div><div>KP</div></div>\n\n                <div class=\"full-start__pg hide\"></div>\n                <div class=\"full-start__status hide\"></div>\n            </div>\n            <div class=\"full-start-new__details\"></div>\n            <div class=\"full-start-new__reactions\">\n                <div>#{reactions_none}</div>\n            </div>\n\n            <div class=\"full-start-new__buttons\">\n                <div class=\"full-start__button selector button--play\">\n                    <svg><use xlink:href=\"#sprite-play\"></use></svg>\n\n                    <span>#{title_watch}</span>\n                </div>\n\n                <div class=\"full-start__button selector view--trailer\" role=\"button\" aria-label=\"#{full_trailers}\">\n                    <svg><use xlink:href=\"#sprite-trailer\"></use></svg>\n\n                    <span>#{full_trailers}</span>\n                </div>\n\n                <div class=\"full-start__button selector button--book\">\n                    <svg width=\"21\" height=\"32\" viewBox=\"0 0 21 32\" fill=\"none\" xmlns=\"http://www.w3.org/2000/svg\">\n                        <path d=\"M2 1.5H19C19.2761 1.5 19.5 1.72386 19.5 2V27.9618C19.5 28.3756 19.0261 28.6103 18.697 28.3595L12.6212 23.7303C11.3682 22.7757 9.63183 22.7757 8.37885 23.7303L2.30302 28.3595C1.9739 28.6103 1.5 28.3756 1.5 27.9618V2C1.5 1.72386 1.72386 1.5 2 1.5Z\" stroke=\"currentColor\" stroke-width=\"2.5\"/>\n                    </svg>\n\n                    <span>#{settings_input_links}</span>\n                </div>\n\n                <div class=\"full-start__button selector button--reaction\">\n                    <svg><use xlink:href=\"#sprite-reaction\"></use></svg>           \n\n                    <span>#{title_reactions}</span>\n                </div>\n\n                <div class=\"full-start__button selector button--subscribe hide\">\n                    <svg viewBox=\"0 0 25 30\" fill=\"none\" xmlns=\"http://www.w3.org/2000/svg\">\n                        <path d=\"M6.01892 24C6.27423 27.3562 9.07836 30 12.5 30C15.9216 30 18.7257 27.3562 18.981 24H15.9645C15.7219 25.6961 14.2632 27 12.5 27C10.7367 27 9.27804 25.6961 9.03542 24H6.01892Z\" fill=\"currentColor\"></path>\n                        <path d=\"M3.81972 14.5957V10.2679C3.81972 5.41336 7.7181 1.5 12.5 1.5C17.2819 1.5 21.1803 5.41336 21.1803 10.2679V14.5957C21.1803 15.8462 21.5399 17.0709 22.2168 18.1213L23.0727 19.4494C24.2077 21.2106 22.9392 23.5 20.9098 23.5H4.09021C2.06084 23.5 0.792282 21.2106 1.9273 19.4494L2.78317 18.1213C3.46012 17.0709 3.81972 15.8462 3.81972 14.5957Z\" stroke=\"currentColor\" stroke-width=\"2.6\"></path>\n                    </svg>\n\n                    <span>#{title_subscribe}</span>\n                </div>\n\n                <div class=\"full-start__button selector button--options\">\n                    <svg><use xlink:href=\"#sprite-dots\"></use></svg>\n                </div>\n            </div>\n        </div>\n    </div>\n\n    <div class=\"hide buttons--container\">\n        <div class=\"full-start__button view--torrent hide\">\n            <svg><use xlink:href=\"#sprite-torrent\"></use></svg>\n\n            <span>#{full_torrents}</span>\n        </div>\n    </div>\n</div>";
+ 
+   var html$2f = "<div class=\"full-descr\">\n    <div class=\"full-descr__left\">\n        <div class=\"full-descr__text selector\">{text}</div>\n\n        <div class=\"full-descr__details\">\n            <div class=\"full-descr__info\">\n                <div class=\"full-descr__info-name\">#{full_date_of_release}</div>\n                <div class=\"full-descr__info-body\">{relise}</div>\n            </div>\n\n            <div class=\"full-descr__info full--budget\">\n                <div class=\"full-descr__info-name\">#{full_budget}</div>\n                <div class=\"full-descr__info-body\">{budget}</div>\n            </div>\n\n            <div class=\"full-descr__info full--countries\">\n                <div class=\"full-descr__info-name\">#{full_countries}</div>\n                <div class=\"full-descr__info-body\">{countries}</div>\n            </div>\n        </div>\n\n        <div class=\"full-descr__tags\"></div>\n    </div>\n\n    \n</div>";
+ 
+@@ -10958,6 +10958,7 @@
+ 
+   function init$1q(list) {
+     menu$4 = list;
++    update$h();
+     observe$3();
+   }
+ 
+@@ -11042,6 +11043,19 @@
+   }
+ 
+   function update$h() {
++    if (!Array.isArray(Storage.get('menu_hide', 'null'))) {
++      var actions = ['main', 'catalog', 'history', 'favorite', 'myperson', 'relise', 'subscribes', 'timetable'];
++      var entries = menu$4.find('.menu__item');
++      entries.each(function () {
++        var item = $(this);
++        item.toggleClass('hidden', actions.indexOf(item.attr('data-action')) < 0);
++      });
++      var defaultOrder = actions.concat(['movie', 'cartoon']);
++      for (var index = defaultOrder.length - 1; index >= 0; index--) {
++        entries.filter('[data-action="' + defaultOrder[index] + '"]').prependTo(menu$4);
++      }
++      return;
++    }
+     order();
+     hide$4();
+   }
+@@ -14173,7 +14187,7 @@
+ 
+ 
+   function updateChannels() {
+-    if (Platform.is('android') && typeof AndroidJS.saveBookmarks !== 'undefined' && bookmarks.length) {
++    if (Platform.is('android') && window.AndroidJS && typeof window.AndroidJS.saveBookmarks === 'function' && bookmarks.length) {
+       AppWorker.json({
+         type: 'stringify',
+         data: bookmarks
+@@ -22719,6 +22733,9 @@
+ 
+ 
+   function catalog() {
++    if (window.homecinemaLibrary) {
++      return window.homecinemaLibrary.open(Lampa, function (card) { router.call('full', card); });
++    }
+     Api.menu({
+       source: Storage.field('source')
+     }, function (menu) {
+@@ -24113,11 +24130,35 @@
+   };
+   var ref_duration = 0;
+   var skip_preview_lead = 5;
++  var chapterRequest = new Request();
++  var chapters = [];
++
++  function loadChapters(data) {
++    chapterRequest.clear();
++    chapters = [];
++    if (!data) return;
++    var match = /^([a-f0-9]{40})$/i.exec(data.torrent_hash || '');
++    var index = SubsTorserver.fileIndex(data);
++    if (!match || index < 0 || !/^[0-9]{1,6}$/.test(String(index)) ||
++        String(data.url).indexOf(window.location.origin + '/torrserver/stream/') !== 0) return;
++    var video = PlayerVideo.video();
++    chapterRequest.timeout(22000);
++    chapterRequest.silent('/homecinema-chapters?hash=' + match[1] + '&index=' + index, function (result) {
++      if (Player.playdata() !== data || PlayerVideo.video() !== video || !result ||
++          !Array.isArray(result.segments)) return;
++      chapters = result.segments;
++    }, function () {}, false, { dataType: 'json' });
++  }
+ 
+   function init$11() {
+     Player.listener.follow('start', function (data) {
+       if (data.segments) set$2(data.segments);
+     });
++    PlayerVideo.listener.follow('loadeddata', function () { loadChapters(Player.playdata()); });
++    PlayerVideo.listener.follow('destroy', function () {
++      chapterRequest.clear();
++      chapters = [];
++    });
+     Player.listener.follow('destroy', destroy$l);
+   }
+ 
+@@ -24419,6 +24460,10 @@
+     lead = parseFloat(lead);
+     if (!lead || isNaN(lead)) lead = skip_preview_lead;
+     time = parseFloat(time) || 0;
++    var chapter = chapters.find(function (segment) {
++      return !segment.skiped && time >= segment.start && time < segment.end;
++    });
++    if (chapter) return { type: 'chapter', segment: chapter, phase: 'inside' };
+     var skip = scanSkip(time, lead, true);
+     if (skip) return skip;
+ 
+@@ -25136,7 +25181,8 @@
+     skip_button.on('hover:enter', skipDo);
+     PlayerVideo.listener.follow('timeupdate', function (e) {
+       var near = Segments$1.getNear(e.current || 0);
+-      var user_seg = near && Storage.get('player_segments_' + near.type, 'auto') == 'user' && !near.segment.skiped;
++      var user_seg = near && !near.segment.skiped &&
++        (near.type === 'chapter' || Storage.get('player_segments_' + near.type, 'auto') == 'user');
+ 
+       if (user_seg) {
+         if (near.phase === 'preview') {
+@@ -25212,13 +25258,8 @@
+     var end = dur && e.type == 'skip' && (e.segment.start >= dur * 0.7 || e.segment.end >= dur - 15);
+     skip_is_end = Boolean(end);
+ 
+-    if (end) {
+-      skip_text_in = Lang.translate('player_segments_next_in');
+-      skip_text_btn = Lang.translate('player_segments_next');
+-    } else {
+-      skip_text_in = Lang.translate('player_segments_skip_in');
+-      skip_text_btn = Lang.translate('player_segments_skip_now');
+-    }
++    skip_text_in = Lang.translate('player_segments_skip_in');
++    skip_text_btn = Lang.translate('player_segments_skip_now');
+   }
+ 
+   function preview(e) {
+@@ -25253,7 +25294,8 @@
+     clearInterval(skip_timer);
+     skip_button.find('.player-skip__text').text(skip_text_btn);
+     skip_button.removeClass('hide');
+-    if (Controller.enabled().name == 'player') toggle$9();
++    var controller = Controller.enabled().name;
++    if (controller === 'player' || (skip_current.type === 'chapter' && controller === 'player_panel')) toggle$9();
+   }
+ 
+   function hide$3() {
+@@ -36350,6 +36392,7 @@
+     audio.volume = video$1.volume;
+     audio.playbackRate = video$1.playbackRate;
+     audio.src = url;
++    if (window.homecinemaBrowserAudio) window.homecinemaBrowserAudio.setExternal(true);
+     video$1.muted = true;
+     on(video$1, 'play', play$3);
+     on(video$1, 'playing', play$3);
+@@ -36407,6 +36450,7 @@
+     if (video$1) {
+       video$1.muted = false;
+       video$1 = null;
++      if (window.homecinemaBrowserAudio) window.homecinemaBrowserAudio.setExternal(false);
+     }
+   }
+ 
+@@ -36648,7 +36692,8 @@
+ 
+   var AudioExternal = {
+     init: init$T,
+-    isActive: isActive
++    isActive: isActive,
++    releaseTrack: function () { if (AudioSync.active()) release(); }
+   };
+ 
+   var Nature = /*#__PURE__*/function () {
+@@ -42878,6 +42923,38 @@
+         toggle$5();
+         Timeline.needToContinue(toggle$5);
+         listener$7.send('ready', data);
++        if (data.torrent_hash && typeof data.url === 'string' &&
++            data.url.indexOf(window.location.origin + '/torrserver/stream/') === 0 &&
++            window.WebAssembly && (window.AudioContext || window.webkitAudioContext)) {
++          var video = PlayerVideo.video();
++          var attach = function () {
++            if (work === data && PlayerVideo.video() === video && window.homecinemaBrowserAudio) {
++              window.homecinemaBrowserAudio.attach(data, video, {
++                keepNative: Boolean(data.voiceovers),
++                languageName: function (code) { return languageName(code, Lang.translate, code); },
++                trackText: function (value) { return escapeHtml(value).replace(/[{]/g, '&#123;').replace(/[$]/g, '&#36;'); },
++                externalActive: AudioSync.active,
++                releaseExternal: AudioExternal.releaseTrack,
++                showTracks: function (tracks) {
++                  if (work === data && PlayerVideo.video() === video) {
++                    PlayerVideo.listener.send('tracks', { tracks: tracks });
++                  }
++                }
++              });
++            }
++          };
++          if (window.homecinemaBrowserAudio) attach();else {
++            var script = document.getElementById('homecinema-browser-audio');
++            if (!script) {
++              script = document.createElement('script');
++              script.id = 'homecinema-browser-audio';
++              script.src = '/homecinema-browser-audio.js?v=88a1a490b81410f5d1a1';
++              script.addEventListener('error', function () { script.remove(); });
++              document.head.appendChild(script);
++            }
++            script.addEventListener('load', attach, { once: true });
++          }
++        }
+       });
+     };
+ 
+@@ -44623,7 +44700,7 @@
+     if (name == 'app') {
+       return object$2.app_version;
+     } else if (name == 'android') {
+-      return AndroidJS.appVersion();
++      return window.AndroidJS && typeof window.AndroidJS.appVersion === 'function' ? window.AndroidJS.appVersion() : '';
+     } else if (name == 'orsay') {
+       return curWidget.version;
+     } else {
+@@ -44842,7 +44919,7 @@
+   }
+ 
+   function resetDefaultPlayer() {
+-    if (checkVersion(15)) AndroidJS.clearDefaultPlayer();
++    if (window.AndroidJS && typeof window.AndroidJS.clearDefaultPlayer === 'function' && checkVersion(15)) AndroidJS.clearDefaultPlayer();
+   }
+ 
+   function httpReq(data, call) {
+@@ -44886,11 +44963,11 @@
+   }
+ 
+   function voiceStart() {
+-    if (checkVersion(25)) AndroidJS.voiceStart();else Lampa.Noty.show("Работает только на Android TV");
++    if (window.AndroidJS && typeof window.AndroidJS.voiceStart === 'function' && checkVersion(25)) AndroidJS.voiceStart();else Lampa.Noty.show("Работает только на Android TV");
+   }
+ 
+   function updateChannel(where) {
+-    if (checkVersion(28)) AndroidJS.updateChannel(where);
++    if (window.AndroidJS && typeof window.AndroidJS.updateChannel === 'function' && checkVersion(28)) AndroidJS.updateChannel(where);
+   }
+ 
+   function checkVersion(needVersion) {
+@@ -45666,7 +45743,7 @@
+     }
+ 
+     function _native(params) {
+-      if (Platform.is('android')) android_go(params);else go(params);
++      if (Platform.is('android') && window.AndroidJS && typeof window.AndroidJS.httpReq === 'function' && typeof window.AndroidJS.getResp === 'function') android_go(params);else go(params);
+     }
+   }
+ 
+@@ -47508,7 +47585,10 @@
+         if (this.params.cub && this.params.type == 'plugins') this.cub();
+         if (this.data.premium) this.premium();
+         if (this.params.autocheck) this.check();
+-        if (Plugins.loaded().indexOf(this.data.url || this.data.link) >= 0) this.html.querySelector('.extensions__item-included').classList.remove('hide');
++        var pluginUrl = this.data.url || this.data.link;
++        if (Plugins.loaded().some(function (url) { return samePluginUrl(url, pluginUrl); })) {
++          this.html.querySelector('.extensions__item-included').classList.remove('hide');
++        }
+         this.html.addEventListener('hover:enter', this.menu.bind(this));
+       }
+     }, {
+@@ -47612,7 +47692,7 @@
+               _this2.check();
+             } else if (a.install) {
+               var ready = Plugins.get().find(function (b) {
+-                return b.url == _this2.data.link;
++                return samePluginUrl(b.url, _this2.data.link);
+               });
+ 
+               if (ready) {
+@@ -48143,7 +48223,16 @@
+     }, {
+       key: "filtered",
+       value: function filtered() {
++        var storefront = this.params.type === 'extensions';
++        var category = this.params.hpu || '';
+         return this.data.filter(function (p) {
++          if (storefront) {
++            // Same price codes as the store badges: free, shareware, paid.
++            var price = parseInt(p.price, 10);
++            if (price === 1 || price === 2 || p.premium ||
++                /^(?:cub[-_])?premium$/i.test(category) ||
++                /\bcub[\s_-]+premium\b/i.test(p.name || '')) return false;
++          }
+           if (p.platform) {
+             var platforms = p.platform.split(',');
+             return platforms.find(function (n) {
+@@ -48703,6 +48792,18 @@
+     });
+   }
+ 
++  var ratingPluginUrl = window.location.origin + '/homecinema-rating.js';
++  var ratingPluginLoading = false;
++
++  function isRatingPlugin(url) {
++    return url === ratingPluginUrl ||
++      /^(?:https?:)?\/\/nb557\.github\.io\/plugins\/rating\.js(?:[?#].*)?$/i.test(url);
++  }
++
++  function samePluginUrl(first, second) {
++    return first === second || (isRatingPlugin(first) && isRatingPlugin(second));
++  }
++
+   function modify() {
+     var list = Storage.get('plugins', '[]');
+     list = list.map(function (a) {
+@@ -48714,6 +48815,14 @@
+     list.forEach(function (a) {
+       a.url = (a.url + '').replace('cub.watch', object$2.cub_domain).replace('bwa.to', 'bwa.ad');
+     });
++    var rating = list.find(function (plugin) { return plugin.url === ratingPluginUrl; }) ||
++      list.find(function (plugin) { return isRatingPlugin(plugin.url); });
++    list = list.filter(function (plugin) { return !isRatingPlugin(plugin.url); });
++    list.push(Object.assign({ status: 1 }, rating, {
++      url: ratingPluginUrl,
++      name: 'Рейтинг КиноПоиск и IMDb',
++      author: '@t_anton'
++    }));
+     console.log('Plugins', 'modify:', list);
+     Storage.set('plugins', list);
+   }
+@@ -48802,6 +48911,7 @@
+   }
+ 
+   function addPluginParams(url) {
++    if (url === ratingPluginUrl) return url + '?v=45b0d3531f9d23fd53e1';
+     var encode = url;
+     encode = encode.replace('cub.watch', object$2.cub_domain);
+     encode = Utils$1.fixMirrorLink(encode);
+@@ -48859,6 +48969,10 @@
+     var include = [];
+ 
+     _awaits.forEach(function (url) {
++      if (url === ratingPluginUrl) {
++        if (ratingPluginLoading || window.rating_plugin) return;
++        ratingPluginLoading = true;
++      }
+       var encode = addPluginParams(url);
+       include.push(encode);
+       original[encode] = url;
+@@ -48875,6 +48989,7 @@
+         }, 2000);
+       }
+     }, function (u) {
++      if (original[u] === ratingPluginUrl) ratingPluginLoading = false;
+       if (u.indexOf('modification.js') == -1) {
+         console.warn('Extensions', 'error:', original[u]);
+         errors.push(original[u]);
+@@ -48888,7 +49003,8 @@
+ 
+       _created.push(original[u]);
+ 
+-      updatePluginDB(original[u], u);
++      if (original[u] === ratingPluginUrl) ratingPluginLoading = false;
++      else updatePluginDB(original[u], u);
+     }, false);
+   }
+ 
+@@ -48898,7 +49014,7 @@
+     loadBlackList(function (black_list) {
+       Account.Api.plugins(function (plugins) {
+         var puts = window.lampa_settings.plugins_use ? plugins.filter(function (plugin) {
+-          return plugin.status;
++          return plugin.status && !isRatingPlugin(plugin.url);
+         }).map(function (plugin) {
+           return plugin.url;
+         }).concat(Storage.get('plugins', '[]').filter(function (plugin) {
+@@ -50050,7 +50166,9 @@
+       }
+ 
+       play.unbind().on('hover:enter', function (e) {
+-        _this2.emit('watch', {});
++        var torrent = _this2.html.find('.buttons--container > .view--torrent').not('.hide');
++        if (torrent.length) torrent.trigger('hover:enter');
++        else _this2.emit('watch', {});
+       }).on('hover:focus', function () {
+         _this2.last = play[0];
+       });
+@@ -55515,10 +55633,10 @@
+         reset: true
+       });
+       add('quality', Lang.translate('torrent_parser_quality'));
++      add('voice', Lang.translate('torrent_parser_voice'));
+       add('hdr', 'HDR');
+       add('dv', 'Dolby Vision');
+       add('sub', Lang.translate('torrent_parser_subs'));
+-      add('voice', Lang.translate('torrent_parser_voice'));
+       add('lang', Lang.translate('title_language_short'));
+       add('season', Lang.translate('torrent_parser_season'));
+       add('tracker', Lang.translate('torrent_parser_tracker'));
+@@ -55748,7 +55866,6 @@
+ 
+       if (filtered.length) {
+         scroll.body().addClass('torrent-list');
+-        scroll.append(history.render(true));
+         this.append(filtered.slice(0, 20));
+       } else {
+         if (results.Results.length) this.listEmpty();else this.empty(Lang.translate('search_nofound'), true);
+@@ -55977,6 +56094,9 @@
+             subtitle: Lang.translate('torrent_parser_label_cancel_descr'),
+             unmark: true
+           }];
++          if (window.homecinemaOfflineFiles && !element.homecinema_aio) {
++            menu.unshift({ title: 'Скачать файл', homecinemaDownload: true });
++          }
+           Lampa.Listener.send('torrent', {
+             type: 'onlong',
+             element: element,
+@@ -55990,6 +56110,11 @@
+               Controller.toggle(enabled);
+             },
+             onSelect: function onSelect(a) {
++              if (a.homecinemaDownload) {
++                Controller.toggle(enabled);
++                window.homecinemaOfflineFiles.open(Lampa, element);
++                return;
++              }
+               if (a.tomy) {
+                 _this4.addToBase(element);
+               } else if (a.mark) {
+@@ -70461,7 +70586,10 @@
+         };
+       }
+ 
+-      torrent_net["native"](Utils$1.checkEmptyUrl(Storage.get(name)), function () {
++      var checkUrl = Utils$1.checkEmptyUrl(url);
++      if (checkUrl === window.location.origin + '/torrserver') checkUrl += '/echo';
++
++      torrent_net["native"](checkUrl, function () {
+         item.removeClass('wait').addClass('active');
+       }, function (a, c) {
+         if (a.status == 401) {
+@@ -71372,6 +71500,9 @@
+ 
+   function prepareApp() {
+     if (window.prepared_app) return;
++    if (window.homecinemaLibrary && typeof window.homecinemaLibrary.register === 'function') {
++      window.homecinemaLibrary.register(Lampa, function (card) { router.call('full', card); });
++    }
+     LoadingProgress.init();
+     document.body.append(Noty.render());
+     Platform.init();

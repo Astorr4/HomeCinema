@@ -116,9 +116,22 @@ case "$mode:$cert_kind" in
 esac
 
 jacred=https://jacred.su
+poiskkino_key=${POISKKINO_API_KEY:-}
+unset POISKKINO_API_KEY
 if [[ -f $config/server.env ]]; then
     grep -Fxq "HOMECINEMA_ORIGIN=https://$host" "$config/server.env" ||
         fail 'Адрес в server.env отличается от сохранённого адреса установки.'
+    if grep -Eq '^[[:space:]]*POISKKINO_API_KEY[[:space:]]*=' "$config/server.env"; then
+        poiskkino_key=
+    fi
+elif [[ -z $poiskkino_key ]]; then
+    say 'PoiskKino выдаёт ключ для рейтингов в личном кабинете https://dashboard.poiskkino.dev/.'
+    printf '%s' 'Ключ PoiskKino (Enter — продолжить без ключа): ' >&3
+    IFS= read -rs poiskkino_key <&3 || fail 'Ввод прерван.'
+    printf '\n' >&3
+fi
+if [[ -n $poiskkino_key && ( ${#poiskkino_key} -gt 512 || ! $poiskkino_key =~ ^[A-Za-z0-9._~+/-]+=*$ ) ]]; then
+    fail 'В ключе PoiskKino есть недопустимые символы.'
 fi
 if [[ $mode == public && ( ! -s /etc/letsencrypt/live/$host/fullchain.pem ||
                           ! -s /etc/letsencrypt/live/$host/privkey.pem ) ]]; then
@@ -257,8 +270,15 @@ if [[ ! -f $state ]]; then
 fi
 if [[ ! -f $config/server.env ]]; then
     printf 'HOMECINEMA_ORIGIN=https://%s\nJACRED_URL=%s\n' "$host" "$jacred" >"$work/server.env"
+    if [[ -n $poiskkino_key ]]; then
+        printf 'POISKKINO_API_KEY=%s\n' "$poiskkino_key" >>"$work/server.env"
+    fi
     install -m 0600 "$work/server.env" "$config/server.env"
+elif [[ -n $poiskkino_key ]]; then
+    chmod 0600 "$config/server.env"
+    printf '\nPOISKKINO_API_KEY=%s\n' "$poiskkino_key" >>"$config/server.env"
 fi
+unset poiskkino_key
 while [[ ! -f $config/password-login.json ]]; do
     say 'Задайте пароль HomeCinema (от 12 символов). Имя пользователя не требуется.'
     if python3 -B "$server/create_login.py" "$config/password-login.json" <&3; then

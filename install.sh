@@ -259,7 +259,8 @@ done
 
 if [[ $update == yes ]]; then
     install -d -m 0700 "$work/backup"
-    paths=("$site" "$enabled_site" "$app/bin/TorrServer" "$app/aiostreams/lampa.py" "$app/jacred-compose.yaml")
+    paths=("$site" "$enabled_site" "$app/aiostreams/lampa.py" "$app/jacred-compose.yaml")
+    if [[ -f $work/TorrServer ]]; then paths+=("$app/bin/TorrServer"); fi
     for source_file in "$server"/*.py; do paths+=("$app/${source_file##*/}"); done
     for snippet in "${snippets[@]}"; do paths+=("/etc/nginx/snippets/$snippet.conf"); done
     for unit in "${units[@]}"; do
@@ -278,7 +279,9 @@ install -d -m 0755 "$app" "$app/bin" "$app/aiostreams"
 install -m 0644 "$server"/*.py "$app/"
 install -m 0644 "$server/aiostreams/lampa.py" "$app/aiostreams/lampa.py"
 [[ ! -f $work/TorrServer ]] || install -m 0755 "$work/TorrServer" "$app/bin/TorrServer"
-install -d -m 0755 "$app/jacred-config" "$app/jacred-data"
+install -d -m 0755 "$app/jacred-config"
+# The pinned JacRed image runs as UID/GID 1000 and writes to /app/Data.
+install -d -o 1000 -g 1000 -m 0750 "$app/jacred-data"
 install -m 0644 "$server/jacred-compose.yaml" "$app/jacred-compose.yaml"
 if [[ ! -f $app/jacred-config/init.yaml ]]; then
     install -m 0644 "$server/jacred-init.yaml" "$app/jacred-config/init.yaml"
@@ -421,8 +424,9 @@ fi
 check_site=(--fail --silent --show-error --max-time 5 --noproxy '*' --resolve "$host:443:$check_ip")
 if [[ $mode == lan ]]; then check_site+=(--cacert "$trust_cert"); fi
 ready=no
-for (( attempt=0; attempt<12; attempt++ )); do
+for (( attempt=0; attempt<45; attempt++ )); do
     if curl -fsS --max-time 3 --noproxy '*' http://127.0.0.1:8090/echo >/dev/null &&
+       curl -fsS --max-time 3 --noproxy '*' http://127.0.0.1:9117/api/v2.0/indexers/all/results >/dev/null &&
        curl "${check_site[@]}" "https://$host/" >"$work/login.html" &&
        grep -q 'name="password"' "$work/login.html" &&
        curl -fsS --max-time 5 --noproxy '*' http://127.0.0.1:19092/api/v2.0/indexers/all/results >"$work/search.json" &&
@@ -434,7 +438,7 @@ for (( attempt=0; attempt<12; attempt++ )); do
     fi
     sleep 1
 done
-[[ $ready == yes ]] || fail 'Не прошла проверка HTTPS-входа, TorrServer, поиска или прокси каталога. Проверьте NGINX и журнал служб HomeCinema.'
+[[ $ready == yes ]] || fail 'Не прошла проверка HTTPS-входа, TorrServer, JacRed, поиска или прокси каталога. Проверьте журнал служб HomeCinema.'
 if [[ $update == yes ]]; then
     printf '%s %s %s %s %s\n' "$mode" "$host" "$bind_ip" "$cert_kind" "$revision" >"$work/state"
     install -m 0600 "$work/state" "$state"

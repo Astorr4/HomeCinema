@@ -130,7 +130,7 @@ packages=(ca-certificates curl docker.io docker-compose-v2 ffmpeg git iproute2 n
 [[ $mode != public ]] || packages+=(certbot)
 say 'Устанавливаю пакеты Ubuntu.'
 apt-get update
-DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends "${packages[@]}"
+DEBIAN_FRONTEND=noninteractive apt-get -o DPkg::Lock::Timeout=180 install -y --no-install-recommends "${packages[@]}"
 if [[ ! -f $state ]]; then
     for port in 8090 9117 19091 19092 19094 19095 19096 19097; do
         [[ -z $(ss -H -ltn "sport = :$port") ]] || fail "Порт $port уже занят."

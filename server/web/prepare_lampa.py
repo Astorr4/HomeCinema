@@ -35,6 +35,25 @@ def preserve_public_client(app):
     app = patch_voice_search.patch(app)
     replacements = (
         (
+            """    network$d.timeout(5000);
+    network$d.silent(url$6() + '/settings', function (json) {""",
+            """    network$d.timeout(5000);
+    if (url$6() === location.origin + '/torrserver') {
+      network$d.silent(url$6() + '/echo', function (version) {
+        if (String(version).trim().indexOf('MatriX.') !== 0) {
+          fail(Lang.translate('torrent_error_nomatrix'));
+          return;
+        }
+        success();
+        gstCheck();
+      }, function (a, c) {
+        fail(network$d.errorDecode(a, c));
+      }, false, { dataType: 'text' });
+      return;
+    }
+    network$d.silent(url$6() + '/settings', function (json) {""",
+        ),
+        (
             "    if (window.AndroidJS && typeof window.AndroidJS.updateChannel === 'function' && checkVersion(28))",
             "    if (!window.homecinemaNative && window.AndroidJS && typeof window.AndroidJS.updateChannel === 'function' && checkVersion(28))",
         ),

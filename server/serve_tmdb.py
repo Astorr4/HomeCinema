@@ -4,6 +4,7 @@ import http.client
 import json
 from urllib.parse import urlsplit
 
+import homecinema_ratings
 from lampa_tmdb import IMAGE_PATH, PATH, Tmdb
 
 
@@ -50,6 +51,15 @@ def get_first_image(endpoint):
 class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         target = urlsplit(self.path)
+        if target.path == homecinema_ratings.PATH:
+            try:
+                status, payload = 200, homecinema_ratings.ratings(target.query)
+            except ValueError:
+                status, payload = 400, {}
+            except (OSError, http.client.HTTPException):
+                status, payload = 502, {}
+            self.reply(status, "application/json; charset=utf-8", json.dumps(payload).encode())
+            return
         image = IMAGE_PATH.fullmatch(target.path)
         if image:
             self.send_image(image["endpoint"])

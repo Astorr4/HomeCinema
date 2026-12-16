@@ -47,10 +47,12 @@ PAGE = """<!doctype html>
 :root{color-scheme:dark;font:18px system-ui,sans-serif;background:#141517;color:#f5f5f5}
 body{margin:0;min-height:100vh;display:grid;place-items:center}
 main{width:min(calc(100% - 3rem),24rem);box-sizing:border-box;padding:2rem;background:#222428;border:1px solid #383b42;border-radius:.9rem}
-h1{font-size:1.55rem;margin:0 0 1.4rem}label{display:block;margin-bottom:.4rem}
+h1{font-size:1.55rem;margin:0 0 .4rem}label{display:block;margin-bottom:.4rem}
+.origin{color:#bfc7d4;margin:0 0 1.4rem;overflow-wrap:anywhere}
 input,button{box-sizing:border-box;width:100%;font:inherit;border:1px solid #575c68;border-radius:.4rem;padding:.65rem .85rem}
 input{background:#191a1d;color:#fff}button{margin-top:1rem;background:#e1e9fa;color:#17233a;cursor:pointer;font-weight:600}
 a{color:#dbe7ff;display:inline-block;margin-top:1rem}
+#show-password{background:transparent;color:#dbe7ff}
 :focus-visible{outline:3px solid #b5caff;outline-offset:3px}.error{color:#ffc1ba;margin:.6rem 0 0}
 </style></head><body><main><h1>HomeCinema</h1>{content}</main></body></html>"""
 
@@ -238,9 +240,10 @@ class Handler(BaseHTTPRequestHandler):
         except (BrokenPipeError, ConnectionResetError):
             pass
 
-    def page(self, status, content, **headers):
+    def page(self, status, content, nonce=None, **headers):
+        script = f"; script-src 'nonce-{nonce}'" if nonce else ""
         self.send(status, PAGE.replace("{content}", content).encode(), "text/html; charset=utf-8", **{
-            "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'",
+            "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'" + script,
             # Chromium can send Origin: null for a POST navigation from a no-referrer document.
             "Referrer-Policy": "same-origin",
             "X-Frame-Options": "DENY",
@@ -251,21 +254,37 @@ class Handler(BaseHTTPRequestHandler):
         access = self.server.access
         token = access.session_token(self.headers)
         signed_in = access.valid_session(token)
+        nonce = None
         if signed_in and not error:
             content = (f'<form method="post" action="{LOGOUT}"><button type="submit">Выйти</button></form>'
                        f'<a href="{escape(next_path, quote=True)}">Открыть кинотеатр</a>')
         else:
-            hint = '<p class="error" id="password-error" role="alert">Неверный пароль.</p>' if error else ""
+            nonce = secrets.token_urlsafe(18)
+            hint = ('<p class="error" id="password-error" role="alert">Неверный пароль для этого сервера. '
+                    'Проверьте раскладку и регистр.</p>') if error else ""
             invalid = ' aria-invalid="true" aria-describedby="password-error"' if error else ""
             content = (f'<form method="post" action="{LOGIN}">'
                        f'<input type="hidden" name="next" value="{escape(next_path, quote=True)}">'
                        '<label for="password">Пароль</label>'
-                       f'<input id="password" name="password" type="password" autocomplete="current-password" maxlength="128" required autofocus{invalid}>'
-                       f'{hint}<button type="submit">Войти</button></form>')
+                       f'<input id="password" name="password" type="password" autocomplete="current-password" '
+                       f'autocapitalize="off" autocorrect="off" spellcheck="false" required autofocus{invalid}>'
+                       f'{hint}<button type="submit">Войти</button>'
+                       '<button id="show-password" type="button" aria-controls="password" aria-pressed="false" hidden>'
+                       'Показать пароль</button></form>'
+                       f'<script nonce="{nonce}">'
+                       'const password = document.getElementById("password");'
+                       'const toggle = document.getElementById("show-password");'
+                       'toggle.hidden = false;'
+                       'toggle.addEventListener("click", () => {'
+                       'const shown = password.type === "password";'
+                       'password.type = shown ? "text" : "password";'
+                       'toggle.setAttribute("aria-pressed", String(shown));'
+                       'toggle.textContent = shown ? "Скрыть пароль" : "Показать пароль";'
+                       '});</script>')
         headers = {}
         if token and not signed_in:
             headers["Set-Cookie"] = f"{COOKIE}=; Max-Age=0; {COOKIE_OPTIONS}"
-        self.page(401 if error else 200, content, **headers)
+        self.page(401 if error else 200, f'<p class="origin">{escape(ORIGIN)}</p>' + content, nonce, **headers)
 
     def login(self, values):
         access = self.server.access

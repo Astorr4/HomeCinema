@@ -5,6 +5,7 @@ After=network-online.target
 
 [Service]
 Type=simple
+EnvironmentFile=/etc/homecinema/server.env
 ExecStart=/usr/bin/python3 -B /opt/homecinema/serve_tmdb.py
 DynamicUser=yes
 ProtectSystem=strict

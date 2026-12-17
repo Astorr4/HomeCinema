@@ -1,17 +1,31 @@
 # HomeCinema
 
-HomeCinema разворачивает Lampa, TorrServer и JacRed на вашей ВМ и выпускает APK для Android TV и телефона с готовым подключением к серверу.
+![HomeCinema — домашний кинотеатр на своём сервере](docs/images/homecinema-banner.png)
 
-## Установка
+[![Релиз Android](https://img.shields.io/github/v/release/Astorr4/HomeCinema?label=Android%20APK)](https://github.com/Astorr4/HomeCinema/releases/latest)
+[![Ubuntu 24.04 LTS](https://img.shields.io/badge/Ubuntu-24.04%20LTS-E95420?logo=ubuntu&logoColor=white)](#быстрая-установка)
+[![Android TV и телефон](https://img.shields.io/badge/Android-TV%20%2F%20Phone-3DDC84?logo=android&logoColor=white)](#браузер-и-android)
 
-Нужна чистая ВМ с **Ubuntu Server 24.04 LTS** (`amd64` или `arm64`) и исходящим доступом в интернет. Для начала выделите **2 vCPU, 4 ГБ ОЗУ и 25 ГБ диска**. Выполните в интерактивном SSH-терминале.
+Домашний медиасервер с каталогом Lampa, поиском через JacRed и воспроизведением через TorrServer. Один установщик разворачивает сервис на вашей ВМ и готовит APK для телефона и телевизора.
+
+## Основные возможности
+
+- 🎬 **Каталог Lampa** с поиском и воспроизведением через TorrServer.
+- 📱 **Готовый APK для Android и Android TV** с адресом вашего сервера. Для локальной установки сертификат уже встроен в приложение.
+- 🌐 **HTTPS дома и через интернет** по локальному IP, публичному домену или через Nginx Proxy Manager.
+
+## Быстрая установка
+
+Подготовьте чистую ВМ с **Ubuntu Server 24.04 LTS** (`amd64` или `arm64`) и исходящим доступом в интернет. Для начала выделите **2 vCPU, 4 ГБ ОЗУ и 25 ГБ диска**.
+
+Выполните в интерактивном SSH-терминале.
 
 ```bash
 sudo -i
 bash <(curl -fsSL https://raw.githubusercontent.com/Astorr4/HomeCinema/main/install.sh)
 ```
 
-Установщик сам разворачивает компоненты. Выберите режим доступа и задайте пароль HomeCinema длиной от 8 символов. Для рейтингов Кинопоиска и IMDb можно указать ключ из [личного кабинета PoiskKino](https://dashboard.poiskkino.dev/). Нажмите Enter, чтобы пропустить этот шаг.
+Выберите режим доступа и задайте пароль HomeCinema длиной от 8 символов. Для рейтингов Кинопоиска и IMDb можно указать ключ PoiskKino. Чтобы пропустить этот шаг, нажмите Enter. [Личный кабинет PoiskKino](https://dashboard.poiskkino.dev/)
 
 ## Адрес и порты
 
@@ -31,11 +45,11 @@ bash <(curl -fsSL https://raw.githubusercontent.com/Astorr4/HomeCinema/main/inst
 | `19091`, `19092` | Внутренний каталог, поиск раздач |
 | `19094`, `19095`, `19096`, `19097` | Вход, адаптер каталога, скачивание, TMDB и рейтинги |
 
-## Где открыть и скачать
+## Браузер и Android
 
-- **Браузер** — откройте адрес из строки «HomeCinema готов» и введите пароль, заданный при установке. При прямом доступе к ВМ с локальным сертификатом добавьте `/etc/homecinema/tls/homecinema-lan-ca.crt` в доверенные сертификаты браузера или системы.
-- **Android** — после входа скачайте `https://ВАШ_АДРЕС/HomeCinema-server.apk`. Файл также доступен через SSH по пути `/var/www/lampa/HomeCinema-server.apk`. Установите APK и введите тот же пароль. Адрес уже вшит, а в локальном режиме APK содержит сертификат для этого адреса.
-- **Настройки и диагностика** — параметры сервера находятся в `/etc/homecinema/server.env`. Чтобы посмотреть состояние служб, выполните `systemctl --failed`, а для журнала входа — `journalctl -u homecinema-password -n 50`.
+1. Откройте в браузере адрес из строки **«HomeCinema готов»** и введите пароль. При прямом доступе к ВМ с локальным сертификатом добавьте `/etc/homecinema/tls/homecinema-lan-ca.crt` в доверенные сертификаты браузера или системы.
+2. Скачайте `HomeCinema-server.apk` по ссылке из установщика. Файл также можно забрать через SSH из `/var/www/lampa/HomeCinema-server.apk`.
+3. Установите APK и войдите с тем же паролем.
 
 ## Обновление
 
@@ -47,4 +61,10 @@ bash <(curl -fsSL https://raw.githubusercontent.com/Astorr4/HomeCinema/main/inst
 
 Для восстановления сервера и обновления ранее установленных APK храните резервную копию `/etc/homecinema` с настройками, сертификатами и ключом подписи.
 
-[Лицензии сторонних компонентов](THIRD-PARTY.md)
+## Настройки и диагностика
+
+Конфигурация сервера хранится в `/etc/homecinema/server.env`. Чтобы посмотреть службы с ошибками, выполните `systemctl --failed`. Журнал входа доступен через `journalctl -u homecinema-password -n 50`.
+
+## Лицензии
+
+Сведения об авторах, лицензиях и исходном коде используемых компонентов собраны в [THIRD-PARTY.md](THIRD-PARTY.md).

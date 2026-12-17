@@ -35,4 +35,14 @@ public final class ServerOriginTest {
         assertFalse(ServerOrigin.matches(origin, Uri.parse(origin + "@elsewhere.test/")));
         assertFalse(ServerOrigin.matches(origin, Uri.parse(origin + ".elsewhere.test/")));
     }
+
+    @Test
+    public void readsDomainAndIpFromConnectionLink() {
+        for (String address : new String[] {"https://cinema.example.test", "https://192.168.1.96"}) {
+            Uri link = Uri.parse("homecinema://connect").buildUpon().appendQueryParameter("server", address).build();
+            assertEquals(address, ServerOrigin.fromConnectionLink(link));
+        }
+        assertNull(ServerOrigin.fromConnectionLink(Uri.parse("homecinema://connect?server=http%3A%2F%2F192.168.1.96")));
+        assertNull(ServerOrigin.fromConnectionLink(Uri.parse("homecinema://connect?server=https%3A%2F%2Fone.test&server=https%3A%2F%2Ftwo.test")));
+    }
 }

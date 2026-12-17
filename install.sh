@@ -5,8 +5,9 @@ umask 022
 repo=https://github.com/Astorr4/HomeCinema.git
 lampa_commit=a299315ae0c738e86c22c4b394dbddd7418cc699
 torr_release=MatriX.152
-apk_release=v1.16
-apk_sha=abdc647a84e8fb4d4f9b90a560b62eae8545e6cac6fd976fe4d0a7de289450b6
+apk_release=v1.17
+apk_code=18
+apk_sha=713474f3395c57348cb9bbfff6f96c86e51a7b2a461ba439ed9d7448b4260d50
 config=/etc/homecinema
 state=$config/installer-state
 app=/opt/homecinema
@@ -244,9 +245,14 @@ if [[ ! -d $web || $update == yes ]]; then
     runuser -u nobody -- env HOME="$work/npm-home" npm --prefix "$audio" run build
     python3 -B "$server/web/prepare_lampa.py" "$work/lampa" "$work/web" \
         --origin "https://$host" --installation-id "$installation_id"
+    existing_apk_code=0
     if [[ -f $web/HomeCinema.apk && -f $web/homecinema-updates/latest.json ]]; then
         cp -a -- "$web/HomeCinema.apk" "$web/homecinema-updates" "$work/web/"
-    else
+        existing_apk_code=$(PYTHONPATH="$server" python3 -B -c \
+            'from pathlib import Path; import sys; from publish_android_tv import release_info; print(release_info(Path(sys.argv[1]))["versionCode"])' \
+            "$work/web/homecinema-updates/latest.json")
+    fi
+    if (( existing_apk_code < apk_code )); then
         release_url=https://github.com/Astorr4/HomeCinema/releases/download/$apk_release
         download "$release_url/HomeCinema.apk" "$work/HomeCinema.apk"
         verify_sha "$apk_sha" "$work/HomeCinema.apk"
@@ -280,7 +286,7 @@ elif [[ -n $poiskkino_key ]]; then
 fi
 unset poiskkino_key
 while [[ ! -f $config/password-login.json ]]; do
-    say 'Задайте пароль HomeCinema (от 12 символов). Имя пользователя не требуется.'
+    say 'Задайте пароль HomeCinema (от 8 символов). Имя пользователя не требуется.'
     if python3 -B "$server/create_login.py" "$config/password-login.json" <&3; then
         break
     else

@@ -32,6 +32,15 @@ public final class ServerOrigin {
                 || (authority + ":443").equalsIgnoreCase(url.getEncodedAuthority());
     }
 
+    public static String fromConnectionLink(Uri link) {
+        if (link == null || !link.isHierarchical() || !"homecinema".equals(link.getScheme())
+                || !"connect".equals(link.getEncodedAuthority()) || link.getFragment() != null
+                || (link.getPath() != null && !link.getPath().isEmpty())
+                || !link.getQueryParameterNames().equals(java.util.Collections.singleton("server"))
+                || link.getQueryParameters("server").size() != 1) return null;
+        return parse(link.getQueryParameter("server"));
+    }
+
     public static String get(Context context) {
         return parse(settings(context).getString("origin", ""));
     }

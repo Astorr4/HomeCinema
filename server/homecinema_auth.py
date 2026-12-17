@@ -284,6 +284,9 @@ class Handler(BaseHTTPRequestHandler):
         headers = {}
         if token and not signed_in:
             headers["Set-Cookie"] = f"{COOKIE}=; Max-Age=0; {COOKIE_OPTIONS}"
+        if REMEMBER_AGENT not in self.headers.get("User-Agent", "").split():
+            link = "homecinema://connect?" + urlencode({"server": ORIGIN})
+            content += f'<a href="{escape(link, quote=True)}">Подключить приложение</a>'
         self.page(401 if error else 200, f'<p class="origin">{escape(ORIGIN)}</p>' + content, nonce, **headers)
 
     def login(self, values):

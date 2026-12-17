@@ -14,8 +14,8 @@ def main():
     parser.add_argument("output", type=Path)
     args = parser.parse_args()
     password = getpass("HomeCinema password: ")
-    if not 12 <= len(password) <= 128 or password != getpass("Repeat password: "):
-        parser.error("Use a matching password between 12 and 128 characters")
+    if not 8 <= len(password) <= 128 or password != getpass("Repeat password: "):
+        parser.error("Use a matching password between 8 and 128 characters")
     salt = secrets.token_bytes(32)
     digest = hashlib.pbkdf2_hmac("sha256", password.encode("utf-8"), salt, 310000)
     flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL

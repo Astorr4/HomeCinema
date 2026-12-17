@@ -15,6 +15,7 @@ import patch_voice_search
 
 WEB = Path(__file__).resolve().parent
 ANDROID_BRIDGE = WEB.parents[1] / "android-tv" / "web" / "homecinema-android.js"
+PROJECT = WEB.parents[1]
 ASSETS = (
     "homecinema-device.css",
     "homecinema-download.js",
@@ -85,6 +86,53 @@ def preserve_public_client(app):
     return app
 
 
+def replace_about(app):
+    template = (WEB / "homecinema-about.html").read_text(encoding="utf-8").strip()
+    app, count = re.subn(
+        r'(?m)^  var html\$1H = "<div class=\\"about\\">[^\n]*";$',
+        lambda _: f"  var html$1H = {json.dumps(template, ensure_ascii=False)};",
+        app,
+    )
+    if count != 1:
+        raise ValueError("Expected one Lampa information panel template")
+    old = """        if (window.lampa_settings.white_use) {
+          about.find('.about__contacts > div:eq(1)').remove();
+        }
+
+        if (Platform.is('android')) {
+          about.find('.platform_android').removeClass('hide');
+          about.find('.version_android').text(Platform.version('android'));
+        }"""
+    new = r"""        var nativeBuild = /\bhomecinema_app\/(\d+)/.exec(navigator.userAgent);
+        if (nativeBuild && window.homecinemaNative) {
+          about.find('.platform_android').removeClass('hide');
+          var androidVersion = about.find('.version_android');
+          androidVersion.text('Сборка ' + nativeBuild[1]);
+          fetch('/homecinema-updates/latest.json').then(function (response) {
+            return response.ok ? response.json() : null;
+          }).then(function (release) {
+            if (release && String(release.versionCode) === nativeBuild[1] &&
+                typeof release.versionName === 'string') {
+              androidVersion.text(release.versionName);
+            }
+          }).catch(function () {});
+        }
+
+        about.find('a.selector').on('click hover:enter', function (event) {
+          event.preventDefault();
+          if (this.origin === location.origin) {
+            location.assign(this.href);
+          } else if (window.homecinemaNative && window.HomeCinemaNative) {
+            window.HomeCinemaNative.postMessage(JSON.stringify({action: 'open', url: this.href}));
+          } else {
+            window.open(this.href, '_blank', 'noopener,noreferrer');
+          }
+        });"""
+    if app.count(old) != 1:
+        raise ValueError("Expected one Lampa information panel handler")
+    return app.replace(old, new, 1)
+
+
 def prepare(source, output, audio, origin=None, installation_id=None):
     source = source.resolve()
     output = output.resolve()
@@ -104,6 +152,11 @@ def prepare(source, output, audio, origin=None, installation_id=None):
     assets[ANDROID_BRIDGE.name] = ANDROID_BRIDGE.read_bytes()
     assets["homecinema-browser-audio.js"] = audio_data
     version = {name: revision(data) for name, data in assets.items()}
+    revision_id, modified_date = subprocess.check_output(
+        ["git", "-C", str(PROJECT), "log", "-1", "--format=%H%n%cs"], text=True
+    ).splitlines()
+    project_source = "https://github.com/Astorr4/HomeCinema/tree/" + revision_id
+    change_notice = f"Modified by HomeCinema on {modified_date}. GNU GPL v2. See /homecinema-licenses/."
     with tempfile.TemporaryDirectory(prefix=".homecinema-", dir=output.parent) as temp:
         stage = Path(temp) / "site"
         shutil.copytree(source, stage, symlinks=True, ignore=shutil.ignore_patterns(".git", ".github", ".env*", "node_modules"))
@@ -112,13 +165,13 @@ def prepare(source, output, audio, origin=None, installation_id=None):
                 raise ValueError(f"Symbolic links are not supported in a Lampa release tree: {path.name}")
         subprocess.run(["git", "apply", "--whitespace=nowarn", str(WEB / "working-lampa.patch")],
                        cwd=stage, check=True)
-        app = preserve_public_client((stage / "app.min.js").read_text(encoding="utf-8"))
+        app = replace_about(preserve_public_client((stage / "app.min.js").read_text(encoding="utf-8")))
         for asset in ("homecinema-browser-audio.js", "homecinema-rating.js"):
             app, count = re.subn(re.escape(asset) + r"(?:\?v=[0-9a-f]{20})?(?=['\"])",
                                  f"{asset}?v={version[asset]}", app)
             if count != 1:
                 raise ValueError(f"Expected one revision of {asset}")
-        app_data = app.encode("utf-8")
+        app_data = (f"/* {change_notice} */\n" + app).encode("utf-8")
         version["app.min.js"] = revision(app_data)
         index = patch_library.patch_index(index, version)
         tags = [
@@ -131,7 +184,16 @@ def prepare(source, output, audio, origin=None, installation_id=None):
         for name, data in assets.items():
             (stage / name).write_bytes(data)
         (stage / "app.min.js").write_bytes(app_data)
-        (stage / "index.html").write_text(index, encoding="utf-8", newline="\n")
+        (stage / "index.html").write_text(f"<!-- {change_notice} -->\n" + index, encoding="utf-8", newline="\n")
+        licenses = stage / "homecinema-licenses"
+        licenses.mkdir()
+        license_page = (WEB / "homecinema-licenses.html").read_text(encoding="utf-8")
+        (licenses / "index.html").write_text(license_page.replace("@HOMECINEMA_SOURCE@", project_source),
+                                            encoding="utf-8", newline="\n")
+        for name in ("Lampa-GPL-2.0.txt", "Jellyfin-Media3-GPL-3.0.txt"):
+            shutil.copyfile(PROJECT / "third-party" / name, licenses / name)
+        shutil.copyfile(PROJECT / "THIRD-PARTY.md", licenses / "THIRD-PARTY.txt")
+        shutil.copyfile(WEB / "browser-audio" / "THIRD-PARTY.txt", licenses / "BROWSER-AUDIO.txt")
         stage.rename(output)
 
 

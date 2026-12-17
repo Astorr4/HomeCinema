@@ -5,10 +5,10 @@ umask 022
 repo=https://github.com/Astorr4/HomeCinema.git
 lampa_commit=a299315ae0c738e86c22c4b394dbddd7418cc699
 torr_release=MatriX.152
-apk_release=v1.18
-apk_code=19
-apk_sha=7be249c5ba7a9dbc132866887d38d844b45beb8885ee77c3b6630790496f2667
-server_apk_sha=7030688a83114231763301e4a69c26a319771e4474a57fcef07d1dde0d4b3dd5
+apk_release=v1.19
+apk_code=20
+apk_sha=fc71acfac9060ea254feed686faa74674b1d9740bb37ef3e8497f004d40a96fd
+server_apk_sha=531deaa271ebf027d2313f91faefac3b17f75e8c868126e1b6842104cddf2cfe
 config=/etc/homecinema
 state=$config/installer-state
 app=/opt/homecinema
@@ -305,13 +305,6 @@ if [[ -d $work/web ]]; then
         cp -a -- "$web/HomeCinema-server.apk" "$web/homecinema-server-updates" "$work/web/"
         server_apk_code=$(apk_version "$work/web/homecinema-server-updates/latest.json")
     fi
-    if (( server_apk_code < apk_code )); then
-        say 'Собираю APK с адресом этой установки.'
-        download "https://github.com/Astorr4/HomeCinema/releases/download/$apk_release/HomeCinema-server-template.apk" "$work/server-template.apk"
-        verify_sha "$server_apk_sha" "$work/server-template.apk"
-        python3 -B "$server/build_server_apk.py" "$work/server-template.apk" "https://$host" \
-            "$config/android-signing" "$work/web" "$apk_code" "${apk_release#v}"
-    fi
 fi
 
 if [[ $update == yes ]]; then
@@ -452,6 +445,16 @@ else
     check_ip=$bind_ip
 fi
 
+if [[ -d $work/web ]] && (( server_apk_code < apk_code )); then
+    say 'Собираю APK с адресом и настройками HTTPS этой установки.'
+    download "https://github.com/Astorr4/HomeCinema/releases/download/$apk_release/HomeCinema-server-template.apk" "$work/server-template.apk"
+    verify_sha "$server_apk_sha" "$work/server-template.apk"
+    ca_options=()
+    if [[ $mode == lan ]]; then ca_options=(--ca-cert "$trust_cert"); fi
+    python3 -B "$server/build_server_apk.py" "$work/server-template.apk" "https://$host" \
+        "$config/android-signing" "$work/web" "$apk_code" "${apk_release#v}" "${ca_options[@]}"
+fi
+
 cat >>"$work/site.conf" <<EOF
 server {
 $tls_listen
@@ -505,9 +508,10 @@ rollback=no
 say "HomeCinema готов: https://$host/"
 if [[ -f $web/HomeCinema-server.apk ]]; then
     printf 'Android APK с адресом сервера: https://%s/HomeCinema-server.apk\n' "$host"
+    printf 'Файл для передачи на Android: %s/HomeCinema-server.apk\n' "$web"
 fi
 printf 'Универсальный Android APK: https://%s/HomeCinema.apk\n' "$host"
 if [[ $cert_kind == local ]]; then
     printf 'Публичный сертификат локального CA: %s\n' "$trust_cert"
-    printf '%s\n' 'Импортируйте этот .crt в доверенные сертификаты клиентских устройств. Приватный ca.key оставьте на сервере.'
+    printf '%s\n' 'Этот .crt пригодится для браузера. Серверный APK уже содержит сертификат для своего адреса.'
 fi

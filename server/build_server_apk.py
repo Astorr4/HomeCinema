@@ -1,11 +1,12 @@
 """Publish an Android build preconfigured for this HomeCinema installation."""
 
 import argparse
+import hashlib
 import os
 from pathlib import Path
 import re
-import shutil
 import subprocess
+import ssl
 import tempfile
 from zipfile import ZipFile
 
@@ -13,6 +14,9 @@ from publish_android_tv import fingerprint, publish
 
 
 ORIGIN_ASSET = "assets/homecinema-server.txt"
+PLACEHOLDER_HOST = ".".join(("a" * 60, "b" * 60, "c" * 60, "d" * 62, "invalid"))
+PLACEHOLDER_CA_SHA256 = "96bcec06264976f37460779acf28c5a7cfe8a3c0aae11a8ffcee05c0bddf08c6"
+PEM_CERT = re.compile(rb"-----BEGIN CERTIFICATE-----\s+[A-Za-z0-9+/=\r\n]+-----END CERTIFICATE-----")
 
 
 def signing_identity(directory):
@@ -40,7 +44,50 @@ def signing_identity(directory):
     return key, certificate
 
 
-def build(template, origin, identity, root, code, name):
+def configure_template(template, target, origin, ca_cert):
+    with ZipFile(template) as source, ZipFile(target, "w") as apk:
+        names = source.namelist()
+        if ORIGIN_ASSET in names or len(names) != len(set(names)):
+            raise ValueError("Unexpected server APK template")
+        replacements = {}
+        if ca_cert:
+            with ca_cert.open("rb") as stream:
+                pem = stream.read(65537)
+            certificates = PEM_CERT.findall(pem)
+            if len(pem) > 65536 or not certificates or PEM_CERT.sub(b"", pem).strip():
+                raise ValueError("The Android trust file must contain only public PEM certificates")
+            anchors = []
+            configs = []
+            for entry in names:
+                if not entry.startswith("res/"):
+                    continue
+                if entry.endswith(".pem"):
+                    data = source.read(entry).strip()
+                    if PEM_CERT.fullmatch(data):
+                        der = ssl.PEM_cert_to_DER_cert(data.decode("ascii"))
+                        if hashlib.sha256(der).hexdigest() == PLACEHOLDER_CA_SHA256:
+                            anchors.append(entry)
+                elif entry.endswith(".xml"):
+                    data = source.read(entry)
+                    for encoding in ("ascii", "utf-16le"):
+                        if data.count(PLACEHOLDER_HOST.encode(encoding)) == 1:
+                            configs.append((entry, data, encoding))
+            if len(anchors) != 1 or len(configs) != 1:
+                raise ValueError("Expected one certificate and one domain placeholder in the Android template")
+            replacements[anchors[0]] = b"\n".join(certificates) + b"\n"
+            entry, config, encoding = configs[0]
+            host = origin.removeprefix("https://")
+            # Android trims domain text. Keep the compiled XML string pool offsets unchanged.
+            replacements[entry] = config.replace(
+                PLACEHOLDER_HOST.encode(encoding), host.ljust(len(PLACEHOLDER_HOST)).encode(encoding)
+            )
+        for entry in source.infolist():
+            contents = replacements[entry.filename] if entry.filename in replacements else source.read(entry)
+            apk.writestr(entry, contents)
+        apk.writestr(ORIGIN_ASSET, origin + "\n")
+
+
+def build(template, origin, identity, root, code, name, ca_cert=None):
     if not re.fullmatch(r"https://[a-zA-Z0-9.-]{1,253}", origin):
         raise ValueError("Expected the installed HTTPS address")
     key, certificate = signing_identity(identity)
@@ -49,11 +96,7 @@ def build(template, origin, identity, root, code, name):
         configured = stage / "configured.apk"
         aligned = stage / "aligned.apk"
         signed = stage / "signed.apk"
-        shutil.copyfile(template, configured)
-        with ZipFile(configured, "a") as apk:
-            if ORIGIN_ASSET in apk.namelist():
-                raise ValueError("The Android template already contains a server")
-            apk.writestr(ORIGIN_ASSET, origin + "\n")
+        configure_template(template, configured, origin, ca_cert)
         subprocess.run(["zipalign", "-f", "4", configured, aligned], check=True)
         subprocess.run(
             ["apksigner", "sign", "--key", key, "--cert", certificate, "--v1-signing-enabled", "false",
@@ -74,5 +117,6 @@ if __name__ == "__main__":
     cli.add_argument("root", type=Path)
     cli.add_argument("code", type=int)
     cli.add_argument("name")
+    cli.add_argument("--ca-cert", type=Path)
     args = cli.parse_args()
-    build(args.template, args.origin, args.identity, args.root, args.code, args.name)
+    build(args.template, args.origin, args.identity, args.root, args.code, args.name, args.ca_cert)

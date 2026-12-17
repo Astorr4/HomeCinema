@@ -49,7 +49,7 @@ import java.util.concurrent.Future;
 import java.util.function.IntConsumer;
 
 final class AppUpdates {
-    private static final String MANIFEST = "/homecinema-updates/latest.json";
+    static final String PUBLIC_UPDATES = "/homecinema-updates/";
     private static final long MAX_APK = 128L * 1024 * 1024;
     private static final long CHECK_INTERVAL_MS = 60 * 60 * 1000;
     private static final int INSTALL_PERMISSION = 2;
@@ -57,6 +57,8 @@ final class AppUpdates {
 
     private final Activity activity;
     private final String origin;
+    private final String updateDirectory;
+    private final String manifestPath;
     private final File directory;
     private final ExecutorService worker = Executors.newSingleThreadExecutor();
     private final long installedVersion;
@@ -86,6 +88,9 @@ final class AppUpdates {
     AppUpdates(Activity activity, String origin) {
         this.activity = activity;
         this.origin = origin;
+        updateDirectory = activity.getPackageName().equals("org.homecinema.tv.server")
+                ? "/homecinema-server-updates/" : PUBLIC_UPDATES;
+        manifestPath = updateDirectory + "latest.json";
         resultAction = activity.getPackageName() + ".UPDATE_RESULT";
         directory = new File(activity.getCacheDir(), "updates");
         long version = Long.MAX_VALUE;
@@ -119,7 +124,7 @@ final class AppUpdates {
 
     void check() {
         if (closed || checking || !resumed || download != null || installing != null) return;
-        String cookie = cookie(MANIFEST);
+        String cookie = cookie(manifestPath);
         if (cookie == null || cookie.isEmpty()) return;
         if (cookie.equals(checkedCookie) && SystemClock.elapsedRealtime() < nextCheck) return;
         checking = true;
@@ -140,7 +145,7 @@ final class AppUpdates {
                 checking = false;
                 if (closed) return;
                 if (checked) nextCheck = SystemClock.elapsedRealtime() + CHECK_INTERVAL_MS;
-                if (!cookie.equals(cookie(MANIFEST))) {
+                if (!cookie.equals(cookie(manifestPath))) {
                     check();
                     return;
                 }
@@ -217,7 +222,7 @@ final class AppUpdates {
 
     private void beginDownload(Offer update) {
         if (download != null || closed) return;
-        String cookie = cookie(update.path());
+        String cookie = cookie(update.path(updateDirectory));
         int attempt = ++downloadAttempt;
         AlertDialog progress = show(new AlertDialog.Builder(activity).setTitle("Обновление HomeCinema")
                 .setMessage(downloadMessage(0))
@@ -382,7 +387,7 @@ final class AppUpdates {
     }
 
     private Offer latest(String cookie) throws IOException, JSONException {
-        HttpURLConnection http = connect(MANIFEST, cookie);
+        HttpURLConnection http = connect(manifestPath, cookie);
         try {
             requireOk(http);
             try (InputStream input = http.getInputStream(); ByteArrayOutputStream buffer = new ByteArrayOutputStream()) {
@@ -398,7 +403,7 @@ final class AppUpdates {
             throws IOException, PackageManager.NameNotFoundException {
         if (cookie == null || cookie.isEmpty()) throw new IOException("Missing session");
         if (!directory.isDirectory() && !directory.mkdirs()) throw new IOException("Update cache unavailable");
-        HttpURLConnection http = connect(update.path(), cookie);
+        HttpURLConnection http = connect(update.path(updateDirectory), cookie);
         File apk = null;
         boolean verified = false;
         try {
@@ -546,8 +551,8 @@ final class AppUpdates {
             return ((Number) value).longValue();
         }
 
-        String path() {
-            return "/homecinema-updates/" + versionCode + ".apk";
+        String path(String directory) {
+            return directory + versionCode + ".apk";
         }
     }
 }

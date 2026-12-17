@@ -4,7 +4,11 @@ import android.content.Context;
 import android.content.SharedPreferences;
 import android.net.Uri;
 
+import java.io.BufferedReader;
+import java.io.IOException;
+import java.io.InputStreamReader;
 import java.net.URI;
+import java.nio.charset.StandardCharsets;
 import java.util.Locale;
 
 public final class ServerOrigin {
@@ -42,7 +46,14 @@ public final class ServerOrigin {
     }
 
     public static String get(Context context) {
-        return parse(settings(context).getString("origin", ""));
+        String saved = parse(settings(context).getString("origin", ""));
+        if (saved != null) return saved;
+        try (BufferedReader reader = new BufferedReader(new InputStreamReader(
+                context.getAssets().open("homecinema-server.txt"), StandardCharsets.UTF_8))) {
+            return parse(reader.readLine());
+        } catch (IOException ignored) {
+            return null;
+        }
     }
 
     public static boolean save(Context context, String input) {

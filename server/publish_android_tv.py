@@ -37,11 +37,11 @@ def fingerprint(apk):
         return apk.stat().st_size, hashlib.file_digest(stream, "sha256").hexdigest()
 
 
-def publish(root, apk, release):
-    updates = root / "homecinema-updates"
+def publish(root, apk, release, personalized=False):
+    updates = root / ("homecinema-server-updates" if personalized else "homecinema-updates")
     updates.mkdir(mode=0o755, exist_ok=True)
     latest = updates / "latest.json"
-    stable = root / "HomeCinema.apk"
+    stable = root / ("HomeCinema-server.apk" if personalized else "HomeCinema.apk")
     code = release["versionCode"]
     versioned = updates / f"{code}.apk"
     wanted = release["size"], release["sha256"]

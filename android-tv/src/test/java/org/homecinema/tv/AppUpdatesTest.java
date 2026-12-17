@@ -35,7 +35,8 @@ public final class AppUpdatesTest {
         assertEquals(4, offer.versionCode);
         assertEquals("1.3", offer.versionName);
         assertEquals("e4".repeat(32), offer.sha256);
-        assertEquals("/homecinema-updates/4.apk", offer.path());
+        assertEquals("/homecinema-updates/4.apk", offer.path(AppUpdates.PUBLIC_UPDATES));
+        assertEquals("/homecinema-server-updates/4.apk", offer.path("/homecinema-server-updates/"));
     }
 
     @Test

@@ -5,9 +5,10 @@ umask 022
 repo=https://github.com/Astorr4/HomeCinema.git
 lampa_commit=a299315ae0c738e86c22c4b394dbddd7418cc699
 torr_release=MatriX.152
-apk_release=v1.17
-apk_code=18
-apk_sha=713474f3395c57348cb9bbfff6f96c86e51a7b2a461ba439ed9d7448b4260d50
+apk_release=v1.18
+apk_code=19
+apk_sha=7be249c5ba7a9dbc132866887d38d844b45beb8885ee77c3b6630790496f2667
+server_apk_sha=7030688a83114231763301e4a69c26a319771e4474a57fcef07d1dde0d4b3dd5
 config=/etc/homecinema
 state=$config/installer-state
 app=/opt/homecinema
@@ -140,7 +141,7 @@ if [[ $mode == public && ( ! -s /etc/letsencrypt/live/$host/fullchain.pem ||
     [[ $email =~ ^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$ ]] || fail 'Введите корректный email.'
 fi
 
-packages=(ca-certificates curl docker.io docker-compose-v2 ffmpeg git iproute2 nginx nodejs npm openssl python3 util-linux)
+packages=(apksigner ca-certificates curl docker.io docker-compose-v2 ffmpeg git iproute2 nginx nodejs npm openssl python3 util-linux zipalign)
 [[ $mode != public ]] || packages+=(certbot)
 say 'Устанавливаю пакеты Ubuntu.'
 apt-get update
@@ -230,6 +231,10 @@ say 'Подготавливаю HomeCinema и веб-интерфейс Lampa.'
 checkout "$repo" "$source_ref" "$work/source"
 revision=$(git -C "$work/source" rev-parse HEAD)
 server=$work/source/server
+apk_version() {
+    PYTHONPATH="$server" python3 -B -c \
+        'from pathlib import Path; import sys; from publish_android_tv import release_info; print(release_info(Path(sys.argv[1]))["versionCode"])' "$1"
+}
 if [[ -f $config/installation-id ]]; then
     IFS= read -r installation_id <"$config/installation-id"
     [[ $installation_id =~ ^[0-9a-f]{32}$ ]] || fail 'Не удалось прочитать идентификатор установки.'
@@ -248,9 +253,7 @@ if [[ ! -d $web || $update == yes ]]; then
     existing_apk_code=0
     if [[ -f $web/HomeCinema.apk && -f $web/homecinema-updates/latest.json ]]; then
         cp -a -- "$web/HomeCinema.apk" "$web/homecinema-updates" "$work/web/"
-        existing_apk_code=$(PYTHONPATH="$server" python3 -B -c \
-            'from pathlib import Path; import sys; from publish_android_tv import release_info; print(release_info(Path(sys.argv[1]))["versionCode"])' \
-            "$work/web/homecinema-updates/latest.json")
+        existing_apk_code=$(apk_version "$work/web/homecinema-updates/latest.json")
     fi
     if (( existing_apk_code < apk_code )); then
         release_url=https://github.com/Astorr4/HomeCinema/releases/download/$apk_release
@@ -293,6 +296,23 @@ while [[ ! -f $config/password-login.json ]]; do
         [[ $? == 2 && ! -e $config/password-login.json ]] || fail 'Не удалось завершить создание файла пароля.'
     fi
 done
+
+if [[ -d $work/web ]]; then
+    server_apk_code=0
+    if [[ -f $web/HomeCinema-server.apk && -f $web/homecinema-server-updates/latest.json ]]; then
+        [[ -s $config/android-signing/signing.pk8 && -s $config/android-signing/certificate.pem ]] ||
+            fail 'Для обновления APK восстановите ключ из резервной копии /etc/homecinema/android-signing.'
+        cp -a -- "$web/HomeCinema-server.apk" "$web/homecinema-server-updates" "$work/web/"
+        server_apk_code=$(apk_version "$work/web/homecinema-server-updates/latest.json")
+    fi
+    if (( server_apk_code < apk_code )); then
+        say 'Собираю APK с адресом этой установки.'
+        download "https://github.com/Astorr4/HomeCinema/releases/download/$apk_release/HomeCinema-server-template.apk" "$work/server-template.apk"
+        verify_sha "$server_apk_sha" "$work/server-template.apk"
+        python3 -B "$server/build_server_apk.py" "$work/server-template.apk" "https://$host" \
+            "$config/android-signing" "$work/web" "$apk_code" "${apk_release#v}"
+    fi
+fi
 
 if [[ $update == yes ]]; then
     install -d -m 0700 "$work/backup"
@@ -483,7 +503,10 @@ fi
 rollback=no
 
 say "HomeCinema готов: https://$host/"
-printf 'Android APK: https://%s/HomeCinema.apk\n' "$host"
+if [[ -f $web/HomeCinema-server.apk ]]; then
+    printf 'Android APK с адресом сервера: https://%s/HomeCinema-server.apk\n' "$host"
+fi
+printf 'Универсальный Android APK: https://%s/HomeCinema.apk\n' "$host"
 if [[ $cert_kind == local ]]; then
     printf 'Публичный сертификат локального CA: %s\n' "$trust_cert"
     printf '%s\n' 'Импортируйте этот .crt в доверенные сертификаты клиентских устройств. Приватный ca.key оставьте на сервере.'

@@ -251,7 +251,7 @@ public final class PlayerActivity extends Activity {
                 throw new IllegalArgumentException("Invalid offline URI");
             }
             isOffline = true;
-            media.add(mediaItem(uri, getIntent().getStringExtra("offlineTitle"), "", ""));
+            media.add(mediaItem(uri, getIntent().getStringExtra("offlineTitle"), "", "", null));
             return;
         }
         JSONObject data = new JSONObject(getIntent().getStringExtra(MEDIA));
@@ -291,11 +291,13 @@ public final class PlayerActivity extends Activity {
     private static MediaItem mediaItem(Uri url, JSONObject data) {
         String title = data.optString("movieTitle").trim();
         if (title.isEmpty()) title = data.optString("title");
-        return mediaItem(url, title, data.optString("subtitle"), data.optString("key"));
+        return mediaItem(url, title, data.optString("subtitle"), data.optString("key"),
+                TorrentChapters.Episode.parse(data.optJSONObject("episode")));
     }
 
-    private static MediaItem mediaItem(Uri url, String title, String subtitle, String key) {
-        return new MediaItem.Builder().setUri(url).setMediaId(key)
+    private static MediaItem mediaItem(Uri url, String title, String subtitle, String key,
+            TorrentChapters.Episode episode) {
+        return new MediaItem.Builder().setUri(url).setMediaId(key).setTag(episode)
                 .setMediaMetadata(new MediaMetadata.Builder().setTitle(title).setSubtitle(subtitle).build()).build();
     }
 
@@ -330,7 +332,8 @@ public final class PlayerActivity extends Activity {
                 showMedia(item);
                 clearChapters();
                 if (item != null && item.localConfiguration != null && !isOffline) {
-                    chapterEndpoint = TorrentChapters.endpoint(serverOrigin, item.localConfiguration.uri);
+                    chapterEndpoint = TorrentChapters.endpoint(serverOrigin, item.localConfiguration.uri,
+                            item.localConfiguration.tag);
                 }
                 loadChapters();
             }
@@ -468,6 +471,7 @@ public final class PlayerActivity extends Activity {
             skipButton.setVisibility(View.GONE);
             if (focused) playerView.requestFocus();
         } else {
+            skipButton.setText(chapter.estimated() ? "Пропустить · IntroDB" : "Пропустить");
             skipButton.setVisibility(View.VISIBLE);
             if (television) skipButton.requestFocus();
         }

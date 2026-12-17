@@ -17,12 +17,17 @@
         var card = item.card || {};
         var title = String(item.title || '');
         var movieTitle = String(card.name || card.title || item.first_title || title);
+        var imdb = card.imdb_id || (card.external_ids || {}).imdb_id;
+        var episode = /^[1-9][0-9]{0,3}$/.test(String(item.season)) &&
+            /^[1-9][0-9]{0,3}$/.test(String(item.episode)) && /^tt[0-9]{7,10}$/.test(imdb || '')
+            ? { imdb: imdb, season: Number(item.season), number: Number(item.episode) } : null;
         return {
             url: item.url,
             title: title.slice(0, 250),
             movieTitle: movieTitle.slice(0, 250),
             subtitle: String(item.subtitle || (title !== movieTitle ? title : '')).slice(0, 250),
-            key: String(timeline.hash || '')
+            key: String(timeline.hash || ''),
+            episode: episode
         };
     }
 

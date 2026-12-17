@@ -52,13 +52,21 @@ public final class NativePlayerTest {
     @Test
     public void chaptersUseTheCurrentTorrentFileAndDecodeSeconds() throws Exception {
         String path = "/torrserver/stream/episode.mkv" + QUERY + "&play=1&hc_access=ticket";
+        Uri playback = Uri.parse(ORIGIN + path);
         assertEquals(ORIGIN + "/homecinema-chapters?hash=" + HASH + "&index=21",
-                TorrentChapters.endpoint(ORIGIN, Uri.parse(ORIGIN + path)).toString());
-        assertNull(TorrentChapters.endpoint(ORIGIN, Uri.parse("https://elsewhere.test" + path)));
+                TorrentChapters.endpoint(ORIGIN, playback, null).toString());
+        var episode = TorrentChapters.Episode.parse(new JSONObject(
+                "{\"imdb\":\"tt31510819\",\"season\":2,\"number\":7}"));
+        assertEquals(ORIGIN + "/homecinema-chapters?hash=" + HASH
+                        + "&index=21&imdb_id=tt31510819&season=2&episode=7",
+                TorrentChapters.endpoint(ORIGIN, playback, episode).toString());
+        assertNull(TorrentChapters.endpoint(ORIGIN, Uri.parse("https://elsewhere.test" + path), episode));
         var chapters = TorrentChapters.parse(new JSONObject(
-                "{\"segments\":[{\"start\":7,\"end\":66.25},{\"start\":99,\"end\":10}]}"));
-        assertEquals(1, chapters.size());
-        assertEquals(new TorrentChapters(7000, 66250), chapters.get(0));
+                "{\"segments\":[{\"start\":7,\"end\":66.25},{\"start\":99,\"end\":10},"
+                        + "{\"start\":240,\"end\":289,\"estimated\":true}]}"));
+        assertEquals(2, chapters.size());
+        assertEquals(new TorrentChapters(7000, 66250, false), chapters.get(0));
+        assertEquals(new TorrentChapters(240000, 289000, true), chapters.get(1));
     }
 
     @Test

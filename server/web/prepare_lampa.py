@@ -9,6 +9,7 @@ import shutil
 import subprocess
 import tempfile
 
+from patch_chapter_skip import patch_introdb
 import patch_library
 import patch_voice_search
 
@@ -166,6 +167,7 @@ def prepare(source, output, audio, origin=None, installation_id=None):
         subprocess.run(["git", "apply", "--whitespace=nowarn", str(WEB / "working-lampa.patch")],
                        cwd=stage, check=True)
         app = replace_about(preserve_public_client((stage / "app.min.js").read_text(encoding="utf-8")))
+        app = patch_introdb(app)
         for asset in ("homecinema-browser-audio.js", "homecinema-rating.js"):
             app, count = re.subn(re.escape(asset) + r"(?:\?v=[0-9a-f]{20})?(?=['\"])",
                                  f"{asset}?v={version[asset]}", app)

@@ -9,14 +9,32 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 
-record TorrentChapters(long startMs, long endMs) {
-    static Uri endpoint(String origin, Uri playback) {
+record TorrentChapters(long startMs, long endMs, boolean estimated) {
+    record Episode(String imdb, int season, int number) {
+        static Episode parse(JSONObject data) {
+            if (data == null) return null;
+            String imdb = data.optString("imdb");
+            int season = data.optInt("season");
+            int number = data.optInt("number");
+            if (!imdb.matches("tt[0-9]{7,10}") || season < 1 || season > 9999 || number < 1 || number > 9999) {
+                return null;
+            }
+            return new Episode(imdb, season, number);
+        }
+    }
+
+    static Uri endpoint(String origin, Uri playback, Object tag) {
         Uri torrent = TorrentPlaybackStats.endpoint(origin, playback);
         if (torrent == null) return null;
-        return Uri.parse(origin + "/homecinema-chapters").buildUpon()
+        Uri.Builder endpoint = Uri.parse(origin + "/homecinema-chapters").buildUpon()
                 .appendQueryParameter("hash", torrent.getQueryParameter("link"))
-                .appendQueryParameter("index", torrent.getQueryParameter("index"))
-                .build();
+                .appendQueryParameter("index", torrent.getQueryParameter("index"));
+        if (tag instanceof Episode episode) {
+            endpoint.appendQueryParameter("imdb_id", episode.imdb())
+                    .appendQueryParameter("season", Integer.toString(episode.season()))
+                    .appendQueryParameter("episode", Integer.toString(episode.number()));
+        }
+        return endpoint.build();
     }
 
     static List<TorrentChapters> fetch(Uri endpoint) {
@@ -34,7 +52,8 @@ record TorrentChapters(long startMs, long endMs) {
             double start = row.optDouble("start");
             double end = row.optDouble("end");
             if (Double.isFinite(start) && Double.isFinite(end) && start >= 0 && end > start) {
-                chapters.add(new TorrentChapters(Math.round(start * 1000), Math.round(end * 1000)));
+                chapters.add(new TorrentChapters(Math.round(start * 1000), Math.round(end * 1000),
+                        row.optBoolean("estimated")));
             }
         }
         return chapters;

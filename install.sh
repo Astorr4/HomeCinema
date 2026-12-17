@@ -5,10 +5,10 @@ umask 022
 repo=https://github.com/Astorr4/HomeCinema.git
 lampa_commit=a299315ae0c738e86c22c4b394dbddd7418cc699
 torr_release=MatriX.152
-apk_release=v1.19
-apk_code=20
-apk_sha=fc71acfac9060ea254feed686faa74674b1d9740bb37ef3e8497f004d40a96fd
-server_apk_sha=531deaa271ebf027d2313f91faefac3b17f75e8c868126e1b6842104cddf2cfe
+apk_release=v1.20
+apk_code=21
+apk_sha=8d007f44a931e742eaa2abef0010c9fe69af3a39386365a3f29eced5cabbc859
+server_apk_sha=48edc2dd6657bbee2fb5ea2013b205d845baea7e04694a6da86a04978cc476b4
 config=/etc/homecinema
 state=$config/installer-state
 app=/opt/homecinema

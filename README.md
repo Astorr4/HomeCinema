@@ -76,3 +76,15 @@ bash <(curl -fsSL https://raw.githubusercontent.com/Astorr4/HomeCinema/main/inst
 Лицензия MIT применяется к оригинальному коду и документации HomeCinema, права на которые принадлежат Astorr4. [Текст MIT](LICENSE)
 
 Модифицированная веб-сборка Lampa распространяется по GPL v2. Сторонние компоненты распространяются на условиях своих лицензий. [Авторы, лицензии и исходники компонентов](THIRD-PARTY.md)
+
+## Поддержать проект
+
+Если HomeCinema вам пригодился, вы можете поддержать его разработку. Доступ ко всем функциям открыт независимо от пожертвований. [Поддержать через ЮMoney](https://yoomoney.ru/to/4100119712864592)
+
+**USDT.** При переводе выберите сеть, указанную рядом с адресом.
+
+| Сеть | Адрес |
+|---|---|
+| Tron (TRC20) | `TXKLa6hHRLUn1DU2HLUTTaogSJUWdWyiQj` |
+| TON | `UQBwXeDtyI_mGENkRGxHQEcvUMqcVl3peA8zhbKKbujzWWnR` |
+| Ethereum (ERC20) | `0xc26e81ebb9f0fb3706f5163d364df25cc2bc8faf` |

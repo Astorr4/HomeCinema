@@ -1,4 +1,4 @@
-"""Read named chapters from an active TorrServer Matroska file."""
+"""Look up IntroDB skip markers for an active TorrServer episode."""
 
 import json
 import math
@@ -17,14 +17,7 @@ PATH = "/homecinema-chapters"
 TORRSERVER = "http://127.0.0.1:8090"
 INTRODB = "https://api.introdb.app/segments"
 PROBES = BoundedSemaphore(2)
-TITLES = {
-    "recap", "previously", "previously on", "previous episode",
-    "intro", "opening", "opening theme", "opening credits", "op",
-    "outro", "ending", "ending theme", "ed",
-    "credits", "end credits", "closing credits",
-    "краткий пересказ", "пересказ", "в предыдущей серии", "ранее",
-    "заставка", "вступление", "аутро", "эндинг", "титры", "финальные титры",
-}
+SKIP_TYPES = ("recap", "intro", "outro")
 
 
 def parse_file(query):
@@ -47,34 +40,8 @@ def parse_file(query):
     return file_hash.lower(), int(index), episode
 
 
-def duration_seconds(probe):
-    try:
-        duration = float(probe.get("format", {}).get("duration"))
-    except (TypeError, ValueError):
-        return 0
-    return duration if math.isfinite(duration) and duration > 0 else 0
-
-
-def named_segments(probe):
-    duration = duration_seconds(probe)
-    if not duration:
-        return []
-    segments = set()
-    for chapter in probe.get("chapters", []):
-        title = " ".join(str(chapter.get("tags", {}).get("title", "")).casefold().split())
-        if title not in TITLES:
-            continue
-        try:
-            start, end = float(chapter["start_time"]), float(chapter["end_time"])
-        except (KeyError, TypeError, ValueError):
-            continue
-        if 0 <= start < end <= duration + 0.1 and start < duration:
-            segments.add((start, min(duration, end)))
-    return [{"start": start, "end": end} for start, end in sorted(segments)]
-
-
 @lru_cache(maxsize=256)
-def read_chapters(file_hash, index):
+def read_duration(file_hash, index):
     request = Request(TORRSERVER + "/torrents",
                       data=json.dumps({"action": "get", "hash": file_hash}).encode(),
                       headers={"Content-Type": "application/json"})
@@ -84,19 +51,28 @@ def read_chapters(file_hash, index):
     if file is None:
         raise FileNotFoundError
     if PurePosixPath(file.get("path", "")).suffix.lower() not in {".mkv", ".webm"}:
-        return [], 0
+        return 0
     stream = TORRSERVER + "/stream/video.mkv?" + urlencode({"link": file_hash, "index": index, "play": 1})
-    result = subprocess.run(
-        ["/usr/bin/ffprobe", "-v", "error", "-max_alloc", "16777216", "-rw_timeout", "12000000",
-         "-protocol_whitelist", "http,tcp", "-analyzeduration", "1500000", "-probesize", "2000000",
-         "-f", "matroska", "-show_chapters",
-         "-show_entries", "format=duration:chapter=start_time,end_time:chapter_tags=title",
-         "-of", "json", stream],
-        stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
-        timeout=16, check=True,
-    )
+    command = [
+        "/usr/bin/ffprobe", "-v", "error", "-max_alloc", "16777216", "-rw_timeout", "12000000",
+        "-protocol_whitelist", "http,tcp", "-analyzeduration", "1500000", "-probesize", "2000000",
+        "-f", "matroska", "-show_entries", "format=duration", "-of", "json", stream,
+    ]
+    # A cold torrent can fail to return a usable Matroska header on the first read.
+    for timeout in (7, 9):
+        try:
+            result = subprocess.run(command, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+                                    stderr=subprocess.DEVNULL, timeout=timeout, check=True)
+            break
+        except subprocess.SubprocessError:
+            if timeout == 9:
+                raise
     probe = json.loads(result.stdout)
-    return named_segments(probe)[:128], duration_seconds(probe)
+    try:
+        duration = float(probe.get("format", {}).get("duration"))
+    except (TypeError, ValueError):
+        return 0
+    return duration if math.isfinite(duration) and duration > 0 else 0
 
 
 @lru_cache(maxsize=256)
@@ -119,30 +95,25 @@ def fetch_introdb(episode, _cache_window):
     return data
 
 
-def introdb_segments(episode, duration):
-    if not episode or not duration:
-        return []
+def introdb_segments(file_hash, index, episode):
     try:
         data = fetch_introdb(episode, int(monotonic()) // 1800)
     except (OSError, ValueError):
         return []
 
-    def interval(kind):
+    intervals = set()
+    for kind in SKIP_TYPES:
         row = data.get(kind)
         if data.get("no_" + kind) or not isinstance(row, dict):
-            return None
+            continue
         start, end = row.get("start_sec"), row.get("end_sec")
-        if type(start) in (float, int) and type(end) in (float, int) and 0 <= start < end <= duration + 5:
-            if start < duration:
-                return start, min(end, duration)
-        return None
-
-    # IntroDB does not identify the release. Reject episodes whose ending
-    # disagrees with the file length and keep external segments manual-only.
-    outro = interval("outro")
-    if not outro or abs(data["outro"]["end_sec"] - duration) > 5:
+        if type(start) in (float, int) and type(end) in (float, int) and 0 <= start < end < math.inf:
+            intervals.add((start, end))
+    if not intervals:
         return []
-    segments = [(start, end) for start, end in sorted(filter(None, (interval("recap"), interval("intro"))))
-                if end <= outro[0]]
-    segments.append(outro)
-    return [{"start": start, "end": end, "estimated": True} for start, end in segments]
+
+    duration = read_duration(file_hash, index)
+    # Validate each marker independently. IntroDB can have a valid intro
+    # alongside an outro from a different cut of the episode.
+    return [{"start": start, "end": min(end, duration), "estimated": True}
+            for start, end in sorted(intervals) if start < duration and end <= duration + 5]

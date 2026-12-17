@@ -11,7 +11,7 @@ from urllib.parse import unquote, urlencode, urlsplit
 from urllib.request import Request, urlopen
 
 from homecinema_auth import DOWNLOAD_PREFIX, DownloadTickets, parse_resource
-from homecinema_chapters import PATH as CHAPTERS_PATH, PROBES, introdb_segments, parse_file, read_chapters
+from homecinema_chapters import PATH as CHAPTERS_PATH, PROBES, introdb_segments, parse_file
 
 
 VIDEO_EXTENSIONS = frozenset(
@@ -87,12 +87,12 @@ class Handler(BaseHTTPRequestHandler):
             file_hash, index, episode = parse_file(urlsplit(self.path).query)
         except ValueError:
             return self.finish_response(400)
+        if episode is None:
+            return self.finish_response(200, {"segments": []}, {"Cache-Control": "private, no-store"})
         if not PROBES.acquire(blocking=False):
             return self.finish_response(503)
         try:
-            segments, duration = read_chapters(file_hash, index)
-            if not segments:
-                segments = introdb_segments(episode, duration)
+            segments = introdb_segments(file_hash, index, episode)
         except FileNotFoundError:
             return self.finish_response(404)
         except HTTPError as error:

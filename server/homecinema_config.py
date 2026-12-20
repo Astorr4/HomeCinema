@@ -1,6 +1,7 @@
 """Shared deployment settings for the HomeCinema HTTP services."""
 
 import os
+from pathlib import Path
 import re
 from urllib.parse import urlsplit
 
@@ -16,3 +17,13 @@ JACKETT = os.environ.get("JACKETT_URL", "http://127.0.0.1:9117").rstrip("/")
 def require_origin():
     if not _configured_origin:
         raise SystemExit("Set HOMECINEMA_ORIGIN to your server's HTTPS address")
+
+
+def optional_credential(name):
+    directory = os.environ.get("CREDENTIALS_DIRECTORY")
+    if not directory:
+        return None
+    try:
+        return (Path(directory) / name).read_text().strip()
+    except FileNotFoundError:
+        return None

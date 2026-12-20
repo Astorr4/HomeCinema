@@ -4,6 +4,8 @@ umask 022
 
 repo=https://github.com/Astorr4/HomeCinema.git
 lampa_commit=a299315ae0c738e86c22c4b394dbddd7418cc699
+jacred_repo=https://github.com/jacred-fdb/jacred.git
+jacred_commit=80929edc2749da67e997e06e6680c5dd3ae3ca42
 torr_release=MatriX.152
 apk_release=v1.20
 apk_code=21
@@ -141,7 +143,7 @@ if [[ $mode == public && ( ! -s /etc/letsencrypt/live/$host/fullchain.pem ||
     [[ $email =~ ^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$ ]] || fail 'Введите корректный email.'
 fi
 
-packages=(apksigner ca-certificates curl docker.io docker-compose-v2 ffmpeg git iproute2 nginx nodejs npm openssl python3 util-linux zipalign)
+packages=(apksigner ca-certificates curl docker.io docker-buildx docker-compose-v2 ffmpeg git iproute2 nginx nodejs npm openssl python3 util-linux zipalign)
 [[ $mode != public ]] || packages+=(certbot)
 say 'Устанавливаю пакеты Ubuntu.'
 apt-get update
@@ -231,6 +233,13 @@ say 'Подготавливаю HomeCinema и веб-интерфейс Lampa.'
 checkout "$repo" "$source_ref" "$work/source"
 revision=$(git -C "$work/source" rev-parse HEAD)
 server=$work/source/server
+jacred_image=$(docker compose --file "$server/jacred-compose.yaml" config --images)
+systemctl enable --now docker
+if ! docker image inspect "$jacred_image" >/dev/null 2>&1; then
+    say 'Собираю образ JacRed из исходников официального релиза.'
+    checkout "$jacred_repo" "$jacred_commit" "$work/jacred-source"
+    docker build --build-arg "JACRED_VERSION=${jacred_image##*:}" --tag "$jacred_image" "$work/jacred-source"
+fi
 apk_version() {
     PYTHONPATH="$server" python3 -B -c \
         'from pathlib import Path; import sys; from publish_android_tv import release_info; print(release_info(Path(sys.argv[1]))["versionCode"])' "$1"
@@ -330,13 +339,12 @@ install -m 0644 "$server"/*.py "$app/"
 install -m 0644 "$server/aiostreams/lampa.py" "$app/aiostreams/lampa.py"
 [[ ! -f $work/TorrServer ]] || install -m 0755 "$work/TorrServer" "$app/bin/TorrServer"
 install -d -m 0755 "$app/jacred-config"
-# The pinned JacRed image runs as UID/GID 1000 and writes to /app/Data.
+# JacRed runs as UID/GID 1000 and writes to /app/Data.
 install -d -o 1000 -g 1000 -m 0750 "$app/jacred-data"
 install -m 0644 "$server/jacred-compose.yaml" "$app/jacred-compose.yaml"
 if [[ ! -f $app/jacred-config/init.yaml ]]; then
     install -m 0644 "$server/jacred-init.yaml" "$app/jacred-config/init.yaml"
 fi
-systemctl enable --now docker
 jacred_changed=yes
 docker compose --project-name homecinema-jacred --file "$app/jacred-compose.yaml" up -d
 for unit in "${units[@]}"; do
@@ -489,6 +497,10 @@ for (( attempt=0; attempt<45; attempt++ )); do
        curl -fsS --max-time 3 --noproxy '*' http://127.0.0.1:9117/api/v2.0/indexers/all/results >/dev/null &&
        curl "${check_site[@]}" "https://$host/" >"$work/login.html" &&
        grep -q 'name="password"' "$work/login.html" &&
+       curl -fsS --max-time 3 --noproxy '*' http://127.0.0.1:19091/parser/catalog/anilist >/dev/null &&
+       curl -fsS --max-time 3 --noproxy '*' http://127.0.0.1:19095/parser/catalog/anilist >/dev/null &&
+       [[ $(curl -sS --max-time 3 --noproxy '*' -o /dev/null -w '%{http_code}' \
+            http://127.0.0.1:19096/) == 404 ]] &&
        curl -fsS --max-time 5 --noproxy '*' http://127.0.0.1:19092/api/v2.0/indexers/all/results >"$work/search.json" &&
        python3 -c 'import json,sys; sys.exit(not isinstance(json.load(sys.stdin).get("Results"), list))' <"$work/search.json" &&
        [[ $(curl -sS --max-time 3 --noproxy '*' -o /dev/null -w '%{http_code}' \
@@ -498,7 +510,7 @@ for (( attempt=0; attempt<45; attempt++ )); do
     fi
     sleep 1
 done
-[[ $ready == yes ]] || fail 'Не прошла проверка HTTPS-входа, TorrServer, JacRed, поиска или прокси каталога. Проверьте журнал служб HomeCinema.'
+[[ $ready == yes ]] || fail 'Не прошла проверка готовности. Проверьте systemctl --failed и журналы служб HomeCinema.'
 if [[ $update == yes ]]; then
     printf '%s %s %s %s %s\n' "$mode" "$host" "$bind_ip" "$cert_kind" "$revision" >"$work/state"
     install -m 0600 "$work/state" "$state"

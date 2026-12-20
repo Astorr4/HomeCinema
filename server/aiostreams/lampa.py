@@ -25,7 +25,7 @@ from lampa_metadata import (
     json_request, release_key, video_files, video_path,
 )
 
-from homecinema_config import ORIGIN, require_origin
+from homecinema_config import ORIGIN, optional_credential, require_origin
 AIO = "http://127.0.0.1:19093"
 INDEXERS = "http://127.0.0.1:19091"
 TORRSERVER = "http://127.0.0.1:8090"
@@ -714,8 +714,8 @@ class Handler(BaseHTTPRequestHandler):
 
 if __name__ == "__main__":
     require_origin()
-    credential = Path(os.environ.get("CREDENTIALS_DIRECTORY", "/run/credentials")) / "aiostreams-profile"
-    profile = json.loads(credential.read_text()) if credential.is_file() else {}
+    credential = optional_credential("aiostreams-profile")
+    profile = json.loads(credential) if credential is not None else {}
     if profile and not all(re.fullmatch(r"[a-zA-Z0-9._~=-]+", profile[key]) for key in ("uuid", "encryptedPassword")):
         raise ValueError("Invalid AIOStreams profile")
     with ThreadingHTTPServer(("127.0.0.1", 19095), Handler) as server:

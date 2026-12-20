@@ -20,7 +20,7 @@ from lampa_catalog import (
 )
 from lampa_tmdb import PATH as TMDB_PATH, Tmdb
 
-from homecinema_config import JACKETT, ORIGIN, require_origin
+from homecinema_config import JACKETT, ORIGIN, optional_credential, require_origin
 
 JACRED = os.environ.get("JACRED_URL", "https://jacred.su").rstrip("/")
 PROBE = os.environ.get("HOMECINEMA_PROBE_URL", "").rstrip("/")
@@ -813,11 +813,8 @@ class SearchHandler(BaseHTTPRequestHandler):
 def main():
     require_origin()
     cache = MetadataCache(Path(os.environ["STATE_DIRECTORY"]) / "tracks.sqlite3")
-    credentials = Path(os.environ.get("CREDENTIALS_DIRECTORY", "/run/credentials"))
-    jackett_credential = credentials / "jackett-api-key"
-    key = jackett_credential.read_text().strip() if jackett_credential.is_file() else ""
-    prowlarr_credential = credentials / "prowlarr-api-key"
-    prowlarr_key = prowlarr_credential.read_text().strip() if prowlarr_credential.is_file() else ""
+    key = optional_credential("jackett-api-key") or ""
+    prowlarr_key = optional_credential("prowlarr-api-key") or ""
     prowlarr = os.environ.get("PROWLARR_URL", "http://127.0.0.1:9696")
     with ThreadingHTTPServer(("127.0.0.1", 19091), SearchHandler) as server:
         server.cache = cache

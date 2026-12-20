@@ -1,6 +1,7 @@
 services:
   jacred:
-    image: ghcr.io/jacred-fdb/jacred@sha256:caac8ada28aa5bfd9087face0094221ba9a1bc6b86f5d8158f38bad7104d3b8e
+    image: homecinema-jacred:3.21.1
+    pull_policy: never
     restart: unless-stopped
     mem_limit: 2g
     ports:

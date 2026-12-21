@@ -96,7 +96,13 @@ else
             default_ip=${addresses%%$'\n'*}
             bind_ip=$(ask "Частный IPv4 этой ВМ [$default_ip]: ")
             bind_ip=${bind_ip:-$default_ip}
-            host=$(ask "Локальное DNS-имя или Enter для https://$bind_ip: ")
+            say 'DNS-имя задаёт адрес HomeCinema для браузера и серверного APK.'
+            printf '  Только по IP → нажмите Enter. Адрес будет https://%s.\n' "$bind_ip"
+            printf '%s\n' \
+                '  По имени в домашней сети → введите имя, которое указывает на IP этой ВМ, например cinema.home.arpa.' \
+                '  Через Nginx Proxy Manager → введите публичный домен, который укажете в Proxy Host, например cinema.example.org.' \
+                'Введите только имя, без https://, порта и пути. Установщик сохранит этот выбор для следующих запусков.'
+            host=$(ask 'DNS-имя (Enter для доступа по IP): ')
             host=${host:-$bind_ip}; host=${host,,}
             case $(ask 'Сертификат [1 — создать локальный CA, 2 — использовать свой PEM]: ') in
                 1|'') cert_kind=local ;;
@@ -114,7 +120,7 @@ case "$mode:$cert_kind" in
         ;;
     lan:local|lan:provided)
         local_addresses | grep -Fxq -- "$bind_ip" || fail 'Указанный частный IPv4 не назначен этой ВМ.'
-        [[ $host == "$bind_ip" ]] || valid_hostname "$host" || fail 'Введите корректное локальное DNS-имя.'
+        [[ $host == "$bind_ip" ]] || valid_hostname "$host" || fail 'Введите корректное DNS-имя без https://, порта и пути.'
         ;;
     *) fail 'Неверный сохранённый режим установки.' ;;
 esac

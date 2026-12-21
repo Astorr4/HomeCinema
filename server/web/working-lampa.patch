@@ -284,7 +284,7 @@ diff --git a/app.min.js b/app.min.js
            if (p.platform) {
              var platforms = p.platform.split(',');
              return platforms.find(function (n) {
-@@ -48703,6 +48792,18 @@
+@@ -48703,6 +48792,28 @@
      });
    }
  
@@ -300,16 +300,28 @@ diff --git a/app.min.js b/app.min.js
 +    return first === second || (isRatingPlugin(first) && isRatingPlugin(second));
 +  }
 +
++  function isRetiredHomeCinemaPlugin(url) {
++    try {
++      var plugin = new URL(url, window.location.origin);
++      return plugin.origin === window.location.origin &&
++        /^\/(?:sync|homecinema-(?:device-quality|torrserver-default|tmdb-images))\.js$/.test(plugin.pathname);
++    } catch (error) {
++      return false;
++    }
++  }
++
    function modify() {
      var list = Storage.get('plugins', '[]');
      list = list.map(function (a) {
-@@ -48714,6 +48815,14 @@
+@@ -48714,6 +48825,16 @@
      list.forEach(function (a) {
        a.url = (a.url + '').replace('cub.watch', object$2.cub_domain).replace('bwa.to', 'bwa.ad');
      });
 +    var rating = list.find(function (plugin) { return plugin.url === ratingPluginUrl; }) ||
 +      list.find(function (plugin) { return isRatingPlugin(plugin.url); });
-+    list = list.filter(function (plugin) { return !isRatingPlugin(plugin.url); });
++    list = list.filter(function (plugin) {
++      return !isRatingPlugin(plugin.url) && !isRetiredHomeCinemaPlugin(plugin.url);
++    });
 +    list.push(Object.assign({ status: 1 }, rating, {
 +      url: ratingPluginUrl,
 +      name: 'Рейтинг КиноПоиск и IMDb',
@@ -318,7 +330,7 @@ diff --git a/app.min.js b/app.min.js
      console.log('Plugins', 'modify:', list);
      Storage.set('plugins', list);
    }
-@@ -48802,6 +48911,7 @@
+@@ -48802,6 +48923,7 @@
    }
  
    function addPluginParams(url) {
@@ -326,7 +338,7 @@ diff --git a/app.min.js b/app.min.js
      var encode = url;
      encode = encode.replace('cub.watch', object$2.cub_domain);
      encode = Utils$1.fixMirrorLink(encode);
-@@ -48859,6 +48969,10 @@
+@@ -48859,6 +48981,10 @@
      var include = [];
  
      _awaits.forEach(function (url) {
@@ -337,7 +349,7 @@ diff --git a/app.min.js b/app.min.js
        var encode = addPluginParams(url);
        include.push(encode);
        original[encode] = url;
-@@ -48875,6 +48989,7 @@
+@@ -48875,6 +49001,7 @@
          }, 2000);
        }
      }, function (u) {
@@ -345,7 +357,7 @@ diff --git a/app.min.js b/app.min.js
        if (u.indexOf('modification.js') == -1) {
          console.warn('Extensions', 'error:', original[u]);
          errors.push(original[u]);
-@@ -48888,7 +49003,8 @@
+@@ -48888,7 +49015,8 @@
  
        _created.push(original[u]);
  
@@ -355,16 +367,16 @@ diff --git a/app.min.js b/app.min.js
      }, false);
    }
  
-@@ -48898,7 +49014,7 @@
+@@ -48898,7 +49026,7 @@
      loadBlackList(function (black_list) {
        Account.Api.plugins(function (plugins) {
          var puts = window.lampa_settings.plugins_use ? plugins.filter(function (plugin) {
 -          return plugin.status;
-+          return plugin.status && !isRatingPlugin(plugin.url);
++          return plugin.status && !isRatingPlugin(plugin.url) && !isRetiredHomeCinemaPlugin(plugin.url);
          }).map(function (plugin) {
            return plugin.url;
          }).concat(Storage.get('plugins', '[]').filter(function (plugin) {
-@@ -50050,7 +50166,9 @@
+@@ -50050,7 +50178,9 @@
        }
  
        play.unbind().on('hover:enter', function (e) {
@@ -375,7 +387,7 @@ diff --git a/app.min.js b/app.min.js
        }).on('hover:focus', function () {
          _this2.last = play[0];
        });
-@@ -55515,10 +55633,10 @@
+@@ -55515,10 +55645,10 @@
          reset: true
        });
        add('quality', Lang.translate('torrent_parser_quality'));
@@ -387,7 +399,7 @@ diff --git a/app.min.js b/app.min.js
        add('lang', Lang.translate('title_language_short'));
        add('season', Lang.translate('torrent_parser_season'));
        add('tracker', Lang.translate('torrent_parser_tracker'));
-@@ -55748,7 +55866,6 @@
+@@ -55748,7 +55878,6 @@
  
        if (filtered.length) {
          scroll.body().addClass('torrent-list');
@@ -395,7 +407,7 @@ diff --git a/app.min.js b/app.min.js
          this.append(filtered.slice(0, 20));
        } else {
          if (results.Results.length) this.listEmpty();else this.empty(Lang.translate('search_nofound'), true);
-@@ -55977,6 +56094,9 @@
+@@ -55977,6 +56106,9 @@
              subtitle: Lang.translate('torrent_parser_label_cancel_descr'),
              unmark: true
            }];
@@ -405,7 +417,7 @@ diff --git a/app.min.js b/app.min.js
            Lampa.Listener.send('torrent', {
              type: 'onlong',
              element: element,
-@@ -55990,6 +56110,11 @@
+@@ -55990,6 +56122,11 @@
                Controller.toggle(enabled);
              },
              onSelect: function onSelect(a) {
@@ -417,7 +429,7 @@ diff --git a/app.min.js b/app.min.js
                if (a.tomy) {
                  _this4.addToBase(element);
                } else if (a.mark) {
-@@ -70461,7 +70586,10 @@
+@@ -70461,7 +70598,10 @@
          };
        }
  
@@ -429,7 +441,7 @@ diff --git a/app.min.js b/app.min.js
          item.removeClass('wait').addClass('active');
        }, function (a, c) {
          if (a.status == 401) {
-@@ -71372,6 +71500,9 @@
+@@ -71372,6 +71512,9 @@
  
    function prepareApp() {
      if (window.prepared_app) return;

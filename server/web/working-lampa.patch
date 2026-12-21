@@ -411,7 +411,7 @@ diff --git a/app.min.js b/app.min.js
              subtitle: Lang.translate('torrent_parser_label_cancel_descr'),
              unmark: true
            }];
-+          if (window.homecinemaOfflineFiles && !element.homecinema_aio) {
++          if (window.homecinemaOfflineFiles) {
 +            menu.unshift({ title: 'Скачать файл', homecinemaDownload: true });
 +          }
            Lampa.Listener.send('torrent', {

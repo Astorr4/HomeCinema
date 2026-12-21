@@ -88,12 +88,6 @@
             var active = false;
             var modalOpen = false;
             var nextPageTimer;
-            var qualityCards = new WeakMap();
-            var qualityObserver = window.IntersectionObserver && new IntersectionObserver(function (entries) {
-                entries.forEach(function (entry) {
-                    if (entry.isIntersecting) loadQuality(entry.target);
-                });
-            }, { root: scroll.render(true) });
             var tabButtons = TABS.map(function (tab, index) {
                 var button = control('', 'hc-library__tab menu__item', function () {
                     if (index === tabIndex) return;
@@ -249,22 +243,9 @@
                 var badge = element('span', 'card__quality hc-library__quality', quality);
                 badge.hidden = !quality;
                 poster.appendChild(badge);
-                if (!quality && window.homecinemaCatalog && window.homecinemaCatalog.quality) {
-                    qualityCards.set(tile, { card: card, badge: badge });
-                    if (qualityObserver) qualityObserver.observe(tile);
-                    $(tile).on('hover:focus hover:hover focusin', function () { loadQuality(tile); });
-                }
                 addChildren(tile, [poster, element('span', 'hc-library__name', title), year]);
                 grid.appendChild(tile);
                 return tile;
-            }
-
-            function loadQuality(tile) {
-                var entry = qualityCards.get(tile);
-                if (!entry || !tile.isConnected) return;
-                qualityCards.delete(tile);
-                if (qualityObserver) qualityObserver.unobserve(tile);
-                window.homecinemaCatalog.quality(entry.card, entry.badge);
             }
 
             function watched(card) {
@@ -366,7 +347,6 @@
             function begin(target) {
                 clearTimeout(nextPageTimer);
                 if (session) session.abort.abort();
-                if (qualityObserver) qualityObserver.disconnect();
                 var tab = TABS[tabIndex];
                 grid.textContent = '';
                 scroll.reset();
@@ -588,7 +568,6 @@
                 active = false;
                 clearTimeout(nextPageTimer);
                 if (session) session.abort.abort();
-                if (qualityObserver) qualityObserver.disconnect();
                 scroll.destroy();
             };
         };

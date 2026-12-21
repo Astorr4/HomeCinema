@@ -8,7 +8,7 @@ DynamicUser=yes
 WorkingDirectory=/opt/homecinema
 EnvironmentFile=/etc/homecinema/server.env
 Environment=PYTHONPATH=/opt/homecinema
-ExecStart=/usr/bin/python3 -B /opt/homecinema/aiostreams/lampa.py
+ExecStart=/usr/bin/python3 -B /opt/homecinema/lampa_bridge.py
 Restart=on-failure
 NoNewPrivileges=yes
 ProtectSystem=strict

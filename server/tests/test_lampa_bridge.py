@@ -8,47 +8,17 @@ from unittest.mock import patch
 from urllib.parse import parse_qs, urlsplit
 from urllib.error import URLError
 
-import lampa
+import lampa_bridge
 from lampa_catalog import Catalog
 from lampa_metadata import episode_files, extract_metadata, release_key, video_files
 
 
 HASH = "a" * 40
-STREAM = lampa.ORIGIN + "/api/v1/engine/stream/fixture"
 
 
 class ReleaseSearchTest(unittest.TestCase):
     def setUp(self):
-        self.bridge = lampa.Bridge({"uuid": "fixture", "encryptedPassword": "fixture"})
-
-    def test_primary_alternate_and_raw_torrent(self):
-        calls = []
-
-        def stream_response(url, timeout, headers):
-            calls.append(urlsplit(url).path.split("/")[-1])
-            if "tt1234567" in url:
-                return {"streams": []}
-            return {"streams": [
-                {"infoHash": HASH, "fileIdx": 1, "title": "Show.720p.WEB-DL.RUS.AAC"},
-                {"url": STREAM, "infoHash": HASH, "fileIdx": 2, "streamData": {
-                    "filename": "Show.1080p.mkv",
-                    "parsedFile": {"audioTags": ["DTS-HD MA"], "languages": ["French", "Original"]},
-                    "service": {"cached": True},
-                }},
-            ]}
-
-        args = {"hc_imdb": ["tt1234567"], "hc_tmdb": ["123"], "hc_media": ["tv"],
-                "hc_season": ["2"], "hc_episode": ["3"]}
-        with patch.object(lampa, "json_request", stream_response):
-            self.assertEqual(self.bridge.search(args, "primary")["Results"], [])
-            rows = self.bridge.search(args, "alternate")["Results"]
-        self.assertEqual(calls, ["tt1234567:2:3.json", "tmdb:123:2:3.json"])
-        self.assertEqual([row["homecinema_id"] for row in rows], [HASH + ":2", HASH + ":1"])
-        self.assertEqual(rows[0]["homecinema_languages"], ["fr", "original"])
-        self.assertEqual(rows[0]["homecinema_audio_tags"], ["DTS-HD MA"])
-        self.assertIsNotNone(rows[0]["homecinema_aio"])
-        self.assertIsNone(rows[1]["homecinema_aio"])
-        self.assertEqual(rows[1]["homecinema_link"], "magnet:?xt=urn:btih:" + HASH)
+        self.bridge = lampa_bridge.Bridge()
 
     def test_title_only_requests_indexers_and_validates_links(self):
         def indexer_response(url, timeout):
@@ -66,8 +36,8 @@ class ReleaseSearchTest(unittest.TestCase):
             }
 
         args = {"Query": ["Редкий фильм"], "hc_alias": ["Rare Film", "Other title"]}
-        with patch.object(lampa, "json_request", indexer_response):
-            result = self.bridge.search(args, "indexers")
+        with patch.object(lampa_bridge, "json_request", indexer_response):
+            result = self.bridge.search_indexers(args)
         self.assertEqual(result["homecinema_sources"], {"prowlarr": True, "jackett": False})
         row, = result["Results"]
         self.assertEqual(row["homecinema_quality"], "720p")
@@ -75,28 +45,11 @@ class ReleaseSearchTest(unittest.TestCase):
         self.assertEqual(row["homecinema_languages"], ["ru"])
         self.assertEqual(row["homecinema_audio_tags"], ["AAC", "2.0"])
 
-    def test_adapter_serves_partial_source_status(self):
-        with patch.object(lampa, "json_request", side_effect=TimeoutError):
-            with ThreadingHTTPServer(("127.0.0.1", 0), lampa.Handler) as server:
-                server.bridge = self.bridge
-                thread = threading.Thread(target=server.serve_forever)
-                thread.start()
-                try:
-                    with closing(http.client.HTTPConnection(*server.server_address, timeout=2)) as connection:
-                        connection.request("GET", "/parser/api/v2.0/indexers/all/results?hc_imdb=tt1234567")
-                        response = connection.getresponse()
-                        self.assertEqual(response.status, 200)
-                        self.assertEqual(json.load(response),
-                                         {"Results": [], "homecinema_sources": {"AIOStreams · IMDb": False}})
-                finally:
-                    server.shutdown()
-                    thread.join()
-
-    def test_lampa_parser_works_without_an_aiostreams_profile(self):
+    def test_lampa_parser_forwards_search_to_the_local_catalog(self):
         body = {"Results": [{"Title": "Fixture", "MagnetUri": "magnet:?xt=urn:btih:" + HASH}]}
-        with patch.object(lampa, "json_request", return_value=body) as request:
-            with ThreadingHTTPServer(("127.0.0.1", 0), lampa.Handler) as server:
-                server.bridge = lampa.Bridge({})
+        with patch.object(lampa_bridge, "json_request", return_value=body) as request:
+            with ThreadingHTTPServer(("127.0.0.1", 0), lampa_bridge.Handler) as server:
+                server.bridge = self.bridge
                 thread = threading.Thread(target=server.serve_forever)
                 thread.start()
                 try:
@@ -106,9 +59,28 @@ class ReleaseSearchTest(unittest.TestCase):
                         self.assertEqual(response.status, 200)
                         self.assertEqual(json.load(response), body)
                     forwarded = request.call_args.args[0]
-                    self.assertTrue(forwarded.startswith(lampa.INDEXERS))
+                    self.assertTrue(forwarded.startswith(lampa_bridge.INDEXERS))
                     self.assertEqual(parse_qs(urlsplit(forwarded).query),
                                      {"Query": ["Fixture"], "hc_unified": ["1"], "hc_listing": ["1"]})
+                finally:
+                    server.shutdown()
+                    thread.join()
+
+    def test_legacy_search_passes_return_empty_without_upstream_requests(self):
+        with patch.object(lampa_bridge, "json_request") as upstream:
+            with ThreadingHTTPServer(("127.0.0.1", 0), lampa_bridge.Handler) as server:
+                server.bridge = self.bridge
+                thread = threading.Thread(target=server.serve_forever)
+                thread.start()
+                try:
+                    with closing(http.client.HTTPConnection(*server.server_address, timeout=2)) as connection:
+                        for mode in ("primary", "alternate"):
+                            connection.request("GET", "/parser/api/v2.0/indexers/all/results?"
+                                               f"Query=Fixture&hc_pass={mode}")
+                            response = connection.getresponse()
+                            self.assertEqual(response.status, 200)
+                            self.assertEqual(json.load(response), {"Results": [], "homecinema_sources": {}})
+                    upstream.assert_not_called()
                 finally:
                     server.shutdown()
                     thread.join()
@@ -142,21 +114,21 @@ class ReleaseSearchTest(unittest.TestCase):
 
     def test_release_file_options_and_stream_tickets(self):
         link = "magnet:?xt=urn:btih:" + HASH
-        lookup = lampa.EpisodeRequest((1, 3), "Show S01", False, link, None, "")
+        lookup = lampa_bridge.EpisodeRequest((1, 3), "Show S01", False, link)
         torrent = {"hash": HASH, "file_stats": [
             {"path": "Show/S01E03.1080p.mkv", "id": 5, "length": 14},
             {"path": "Show/S01E03.720p.mp4", "id": 2, "length": 7},
             {"path": "Show/S01E07.mkv", "id": 1, "length": 99},
         ]}
-        with patch.object(lampa, "json_request", return_value=torrent) as upstream:
+        with patch.object(lampa_bridge, "json_request", return_value=torrent) as upstream:
             files = self.bridge.episode_options(lookup)
             self.assertEqual([entry["size"] for entry in files], [14, 7])
-            self.assertEqual(self.bridge.episode_options(lampa.EpisodeRequest(
-                (1, 8), lookup.title, False, link, None, "")), [])
+            self.assertEqual(self.bridge.episode_options(lampa_bridge.EpisodeRequest(
+                (1, 8), lookup.title, False, link)), [])
         self.assertEqual(upstream.call_args.args[2], {"action": "add", "link": link, "save_to_db": False})
         ticket = files[0]["ticket"]
         lookup_token = self.bridge.add_ticket(lookup)
-        with ThreadingHTTPServer(("127.0.0.1", 0), lampa.Handler) as server:
+        with ThreadingHTTPServer(("127.0.0.1", 0), lampa_bridge.Handler) as server:
             server.bridge = self.bridge
             thread = threading.Thread(target=server.serve_forever)
             thread.start()
@@ -178,18 +150,6 @@ class ReleaseSearchTest(unittest.TestCase):
                 server.shutdown()
                 thread.join()
 
-    def test_labeled_standalone_aio_episode_uses_its_stream(self):
-        filename = "Show.S01E03.mkv"
-        stream = self.bridge.add_ticket((STREAM, filename, True))
-        lookup = lampa.EpisodeRequest((1, 3), filename, False, "", stream, filename)
-        self.assertEqual(self.bridge.episode_options(lookup), [{"name": filename, "size": None, "ticket": stream}])
-        with self.assertRaises(lampa.MediaUnavailable):
-            self.bridge.episode_options(lampa.EpisodeRequest((1, 4), filename, False, "", stream, filename))
-        with self.assertRaises(lampa.MediaUnavailable):
-            self.bridge.episode_options(lampa.EpisodeRequest(
-                (1, 3), filename, False, "", stream, "Show.S01E03.sample.mkv",
-            ))
-
     def test_jacred_connection_failure_backs_off_across_search_titles(self):
         requests = []
 
@@ -203,16 +163,16 @@ class ReleaseSearchTest(unittest.TestCase):
         self.assertEqual(len(requests), 1)
 
     def test_player_copies_compatible_video_and_encodes_other_codecs(self):
-        self.assertEqual(lampa.video_output_args({"codec_name": "h264"}, "copy"), ["-c:v", "copy", "-tag:v", "avc1"])
-        self.assertIn("libx264", lampa.video_output_args({"codec_name": "mpeg4"}, "auto"))
-        hdr = lampa.video_output_args({"codec_name": "hevc", "color_transfer": "smpte2084"}, "compatible")
+        self.assertEqual(lampa_bridge.video_output_args({"codec_name": "h264"}, "copy"), ["-c:v", "copy", "-tag:v", "avc1"])
+        self.assertIn("libx264", lampa_bridge.video_output_args({"codec_name": "mpeg4"}, "auto"))
+        hdr = lampa_bridge.video_output_args({"codec_name": "hevc", "color_transfer": "smpte2084"}, "compatible")
         self.assertIn("libx264", hdr)
         self.assertIn("tonemap=mobius", hdr[1])
-        self.assertNotIn("tonemap", lampa.video_output_args({"codec_name": "mpeg4"}, "compatible")[1])
+        self.assertNotIn("tonemap", lampa_bridge.video_output_args({"codec_name": "mpeg4"}, "compatible")[1])
 
     def test_embedded_subtitles_keep_timestamps_and_escape_markup(self):
         text = b"WEBVTT\n\n00:03.200 --> 00:04.500\n<strong>Test & values</strong>\n"
-        result = lampa.plain_subtitles(text).decode()
+        result = lampa_bridge.plain_subtitles(text).decode()
         self.assertIn("00:03.200 --> 00:04.500", result)
         self.assertIn("&lt;strong&gt;Test &amp; values&lt;/strong&gt;", result)
 
@@ -220,7 +180,7 @@ class ReleaseSearchTest(unittest.TestCase):
         link = "magnet:?xt=urn:btih:" + HASH
         row, = self.bridge.attach_episodes([{"Title": "Film", "homecinema_link": link}], {})
         lookup = self.bridge.ticket(row["homecinema_episode_lookup"])
-        with patch.object(lampa, "json_request", return_value={"hash": HASH, "file_stats": [
+        with patch.object(lampa_bridge, "json_request", return_value={"hash": HASH, "file_stats": [
             {"path": "Film.avi", "id": 8, "length": 4096},
             {"path": "Film.sample.avi", "id": 9, "length": 50},
         ]}):

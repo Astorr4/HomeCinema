@@ -19,7 +19,7 @@ acme=/var/lib/homecinema-acme
 site=/etc/nginx/sites-available/homecinema.conf
 enabled_site=/etc/nginx/sites-enabled/homecinema.conf
 units=(homecinema-torrserver homecinema-password homecinema-download homecinema-search homecinema-tmdb homecinema-catalog homecinema-aio-lampa)
-snippets=(homecinema-auth-locations homecinema-download homecinema-lampa homecinema-aiostreams-proxy)
+snippets=(homecinema-auth-locations homecinema-download homecinema-lampa)
 
 fail() { printf 'Ошибка: %s\n' "$*" >&2; exit 1; }
 say() { printf '\n%s\n' "$*"; }
@@ -324,7 +324,7 @@ fi
 
 if [[ $update == yes ]]; then
     install -d -m 0700 "$work/backup"
-    paths=("$site" "$enabled_site" "$app/aiostreams/lampa.py" "$app/jacred-compose.yaml")
+    paths=("$site" "$enabled_site" "$app/jacred-compose.yaml")
     if [[ -f $work/TorrServer ]]; then paths+=("$app/bin/TorrServer"); fi
     for source_file in "$server"/*.py; do paths+=("$app/${source_file##*/}"); done
     for snippet in "${snippets[@]}"; do paths+=("/etc/nginx/snippets/$snippet.conf"); done
@@ -340,9 +340,8 @@ if [[ $update == yes ]]; then
     rollback=yes
 fi
 
-install -d -m 0755 "$app" "$app/bin" "$app/aiostreams"
+install -d -m 0755 "$app" "$app/bin"
 install -m 0644 "$server"/*.py "$app/"
-install -m 0644 "$server/aiostreams/lampa.py" "$app/aiostreams/lampa.py"
 [[ ! -f $work/TorrServer ]] || install -m 0755 "$work/TorrServer" "$app/bin/TorrServer"
 install -d -m 0755 "$app/jacred-config"
 # JacRed runs as UID/GID 1000 and writes to /app/Data.
@@ -354,14 +353,11 @@ fi
 jacred_changed=yes
 docker compose --project-name homecinema-jacred --file "$app/jacred-compose.yaml" up -d
 for unit in "${units[@]}"; do
-    unit_source=$server/$unit.service
-    [[ -f $unit_source ]] || unit_source=$server/aiostreams/$unit.service
-    install -m 0644 "$unit_source" "/etc/systemd/system/$unit.service"
+    install -m 0644 "$server/$unit.service" "/etc/systemd/system/$unit.service"
 done
 install -m 0644 "$server/homecinema-password.conf" "/etc/nginx/snippets/${snippets[0]}.conf"
 install -m 0644 "$server/homecinema-download.conf" "/etc/nginx/snippets/${snippets[1]}.conf"
-install -m 0644 "$server/aiostreams/nginx-lampa.conf" "/etc/nginx/snippets/${snippets[2]}.conf"
-install -m 0644 "$server/aiostreams/nginx-proxy.conf" "/etc/nginx/snippets/${snippets[3]}.conf"
+install -m 0644 "$server/nginx-lampa.conf" "/etc/nginx/snippets/${snippets[2]}.conf"
 systemctl daemon-reload
 systemctl enable --now "${units[@]}"
 if [[ $update == yes ]]; then

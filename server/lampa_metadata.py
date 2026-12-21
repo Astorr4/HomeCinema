@@ -1,5 +1,6 @@
 from base64 import b32decode
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import closing
 import hashlib
 import http.client
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -284,11 +285,11 @@ def inspect_release(link, scope=None, release=None):
 class MetadataCache:
     def __init__(self, path):
         self.path = path
-        with sqlite3.connect(path) as db:
+        with closing(sqlite3.connect(path)) as db, db:
             db.execute("CREATE TABLE IF NOT EXISTS metadata (id TEXT PRIMARY KEY, expires INTEGER, value TEXT)")
 
     def get(self, release):
-        with sqlite3.connect(self.path) as db:
+        with closing(sqlite3.connect(self.path)) as db:
             row = db.execute(
                 "SELECT value FROM metadata WHERE id = ? AND expires > ?",
                 (release, int(time.time())),
@@ -297,7 +298,7 @@ class MetadataCache:
 
     def save(self, release, data, lifetime):
         now = int(time.time())
-        with sqlite3.connect(self.path) as db:
+        with closing(sqlite3.connect(self.path)) as db, db:
             db.execute("INSERT OR REPLACE INTO metadata VALUES (?, ?, ?)", (release, now + lifetime, json.dumps(data)))
             db.execute("DELETE FROM metadata WHERE expires <= ?", (now,))
 
@@ -428,6 +429,11 @@ class AudioScan:
         self.pending = dict(sorted(self.pending.items(), key=probe_priority, reverse=True))
         self.latest = self.snapshot()
 
+    def take_initial_results(self):
+        results = [{**item, "homecinema_id": key} for key, item in self.initial.items()]
+        self.initial.clear()
+        return results
+
     def checked(self, item, metadata):
         if not metadata.get("ffprobe"):
             self.unavailable += 1
@@ -507,8 +513,7 @@ class ProgressiveScan:
                         self.token, rows, [row for row in rows if self.scope is not None or needs_voice_probe(row)],
                         self.cache, self.original, self.scope, self.search.catalog
                     )
-                    items = [{**item, "homecinema_id": key} for key, item in self.audio.initial.items()]
-                    self.audio.initial.clear()
+                    items = self.audio.take_initial_results()
                     self.search = None
                 if items != self.items:
                     self.revision += 1
@@ -542,8 +547,7 @@ class AudioScans:
     def begin(self, initial, pending, original=None):
         token = secrets.token_urlsafe(16)
         scan = AudioScan(token, initial, pending, self.cache, original)
-        initial_results = [{**item, "homecinema_id": key} for key, item in scan.initial.items()]
-        scan.initial.clear()
+        initial_results = scan.take_initial_results()
         if scan.pending:
             self.remember(scan)
         return {
@@ -642,6 +646,16 @@ def jacred_releases(query, args):
     return list(verified.values()), pending
 
 
+def probe_scope(args, *, allow_movie):
+    season = args.get("hc_season", [""])[0]
+    episode = args.get("hc_episode", [""])[0]
+    if re.fullmatch(r"[0-9]{1,4}", season) and re.fullmatch(r"[0-9]{1,4}", episode):
+        return int(season), int(episode)
+    if allow_movie and args.get("hc_media") == ["movie"]:
+        return ()
+    return None
+
+
 class SearchHandler(BaseHTTPRequestHandler):
     def do_GET(self):
         target = urlsplit(self.path)
@@ -730,37 +744,7 @@ class SearchHandler(BaseHTTPRequestHandler):
             return
         if args.get("hc_unified") == ["1"]:
             try:
-                original = language(args.get("hc_original", [""])[0])
-                if args.get("hc_progress") == ["1"] and args.get("hc_count") != ["1"]:
-                    numbers = [args.get(name, [""])[0] for name in ("hc_season", "hc_episode")]
-                    scope = tuple(map(int, numbers)) if all(re.fullmatch(r"[0-9]{1,4}", n) for n in numbers) else None
-                    if scope is None and args.get("hc_media") == ["movie"] and args.get("is_serial") == ["1"]:
-                        scope = ()
-                    search = self.server.catalog.start_releases(query, args)
-                    self.reply(self.server.scans.begin_search(search, original, scope))
-                    return
-                releases, sources = self.server.catalog.releases(query, args)
-                if args.get("hc_listing") == ["1"]:
-                    numbers = [args.get(name, [""])[0] for name in ("hc_season", "hc_episode")]
-                    scope = tuple(map(int, numbers)) if all(re.fullmatch(r"[0-9]{1,4}", n) for n in numbers) else None
-                    if scope is None and args.get("hc_media") == ["movie"]:
-                        scope = ()
-                    enriched = []
-                    for row in releases:
-                        metadata = cached_probe(self.server.cache, release_key(row), scope)
-                        enriched.append({**row, **metadata} if metadata and metadata.get("ffprobe") else row)
-                    self.reply({"Results": enriched, "homecinema_sources": sources})
-                    return
-                if args.get("hc_count") == ["1"]:
-                    summary = {"count": len(releases), "sources": sources,
-                               "hints": title_hints(releases) if args.get("hc_hints") == ["1"] else []}
-                    if args.get("hc_quality") == ["1"]:
-                        summary["quality"] = release_quality(releases)
-                    self.reply(summary)
-                    return
-                pending = [row for row in releases if needs_voice_probe(row)]
-                data = self.server.scans.begin(releases, pending, original)
-                self.reply({**data, "homecinema_sources": sources, "homecinema_original": original})
+                self.reply(self.search_catalog(query, args))
             except (TimeoutError, sqlite3.Error):
                 self.send_error(503, "Search unavailable")
             return
@@ -793,6 +777,38 @@ class SearchHandler(BaseHTTPRequestHandler):
             self.send_error(502, "Parser unavailable")
             return
         self.reply(data)
+
+    def search_catalog(self, query, args):
+        catalog = self.server.catalog
+        count_only = args.get("hc_count") == ["1"]
+        original = language(args.get("hc_original", [""])[0])
+        if args.get("hc_progress") == ["1"] and not count_only:
+            scope = probe_scope(args, allow_movie=args.get("is_serial") == ["1"])
+            search = catalog.start_releases(query, args)
+            return self.server.scans.begin_search(search, original, scope)
+
+        releases, sources = catalog.releases(query, args)
+        if args.get("hc_listing") == ["1"]:
+            scope = probe_scope(args, allow_movie=True)
+            enriched = []
+            for row in releases:
+                metadata = cached_probe(self.server.cache, release_key(row), scope)
+                enriched.append({**row, **metadata} if metadata and metadata.get("ffprobe") else row)
+            return {"Results": enriched, "homecinema_sources": sources}
+
+        if count_only:
+            summary = {
+                "count": len(releases),
+                "sources": sources,
+                "hints": title_hints(releases) if args.get("hc_hints") == ["1"] else [],
+            }
+            if args.get("hc_quality") == ["1"]:
+                summary["quality"] = release_quality(releases)
+            return summary
+
+        pending = [row for row in releases if needs_voice_probe(row)]
+        data = self.server.scans.begin(releases, pending, original)
+        return {**data, "homecinema_sources": sources, "homecinema_original": original}
 
     def reply(self, body, status=200):
         raw = json.dumps(body, ensure_ascii=False).encode()

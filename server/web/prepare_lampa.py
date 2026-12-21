@@ -10,6 +10,7 @@ import subprocess
 import tempfile
 
 from patch_chapter_skip import patch_introdb
+from patch_watch_progress import patch as patch_watch_progress
 import patch_library
 import patch_voice_search
 
@@ -21,6 +22,7 @@ ASSETS = (
     "homecinema-device.css",
     "homecinema-download.js",
     "homecinema-download.css",
+    "homecinema-watch-progress.css",
     "homecinema-rating.js",
     "homecinema-library.css",
     "homecinema-library.js",
@@ -167,7 +169,7 @@ def prepare(source, output, audio, origin=None, installation_id=None):
         subprocess.run(["git", "apply", "--whitespace=nowarn", str(WEB / "working-lampa.patch")],
                        cwd=stage, check=True)
         app = replace_about(preserve_public_client((stage / "app.min.js").read_text(encoding="utf-8")))
-        app = patch_introdb(app)
+        app = patch_watch_progress(patch_introdb(app))
         for asset in ("homecinema-browser-audio.js", "homecinema-rating.js"):
             app, count = re.subn(re.escape(asset) + r"(?:\?v=[0-9a-f]{20})?(?=['\"])",
                                  f"{asset}?v={version[asset]}", app)
@@ -180,7 +182,7 @@ def prepare(source, output, audio, origin=None, installation_id=None):
             f'<script src="/{name}?v={version[name]}"></script>'
             for name in ("homecinema-android.js", "homecinema-startup.js", "homecinema-download.js")
         ]
-        for asset in ("homecinema-device.css", "homecinema-download.css"):
+        for asset in ("homecinema-device.css", "homecinema-download.css", "homecinema-watch-progress.css"):
             tags.append(f'<link rel="stylesheet" href="/{asset}?v={version[asset]}">')
         index = index.replace("</head>", "    " + "\n    ".join(tags) + "\n</head>", 1)
         for name, data in assets.items():

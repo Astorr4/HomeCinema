@@ -1,0 +1,28 @@
+.hc-watch-progress {
+    margin: 0.3em 0;
+    color: #d3dae2;
+    font-size: 0.82em;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+    line-height: 1.35;
+}
+
+.hc-watch-progress:empty {
+    display: none;
+}
+
+.hc-watch-progress--current {
+    color: #8bdcfc;
+}
+
+.hc-watch-progress--complete {
+    color: #a7e8ba;
+}
+
+.hc-torrent-file-progress {
+    flex-wrap: wrap;
+}
+
+.hc-torrent-file-progress > .hc-watch-progress {
+    flex-basis: 100%;
+}

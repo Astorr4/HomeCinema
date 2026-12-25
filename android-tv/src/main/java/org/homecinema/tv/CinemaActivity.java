@@ -14,6 +14,7 @@ import android.os.Build;
 import android.os.Bundle;
 import android.text.InputType;
 import android.view.Display;
+import android.view.Gravity;
 import android.view.KeyEvent;
 import android.view.View;
 import android.webkit.CookieManager;
@@ -28,6 +29,7 @@ import android.widget.Button;
 import android.widget.EditText;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
+import android.widget.ProgressBar;
 import android.widget.ScrollView;
 import android.widget.Toast;
 
@@ -49,6 +51,7 @@ import static org.homecinema.ui.HomeCinemaUi.Action.SECONDARY;
 
 public final class CinemaActivity extends Activity {
     private static final int PLAYBACK = 1;
+    private static final long CONNECTION_TIMEOUT_MS = 25_000;
     private String origin;
     private WebView web;
     private FrameLayout root;
@@ -57,6 +60,10 @@ public final class CinemaActivity extends Activity {
     private VoiceSearch voiceSearch;
     private AppSignIn signIn;
     private boolean retriedConnection;
+    private ProgressBar connecting;
+    private final Runnable connectionTimeout = () -> {
+        if (!isFinishing() && !isDestroyed()) showOffline("Время ожидания подключения истекло.");
+    };
 
     @SuppressLint("SetJavaScriptEnabled")
     @Override public void onCreate(Bundle state) {
@@ -139,6 +146,11 @@ public final class CinemaActivity extends Activity {
             @Override public void onReceivedHttpAuthRequest(WebView view, HttpAuthHandler handler,
                     String host, String realm) {
                 handler.cancel();
+                if (connecting != null) showOffline("Сервер запросил дополнительную HTTP-авторизацию.");
+            }
+
+            @Override public void onPageCommitVisible(WebView view, String url) {
+                if (isHomeCinema(Uri.parse(url))) stopWatchingConnection();
             }
 
             @Override public void onPageFinished(WebView view, String url) {
@@ -152,7 +164,11 @@ public final class CinemaActivity extends Activity {
                 if (!request.isForMainFrame()) return false;
                 Uri url = request.getUrl();
                 if (isHomeCinema(url)) return false;
-                if (request.hasGesture() || isDownload(url)) openLink(url);
+                if (request.hasGesture() || isDownload(url)) {
+                    openLink(url);
+                } else if (connecting != null) {
+                    showOffline("Сервер перенаправил на другой адрес.");
+                }
                 return true;
             }
 
@@ -164,7 +180,10 @@ public final class CinemaActivity extends Activity {
                 if (disconnected && !retriedConnection && isHomeCinema(request.getUrl())) {
                     retriedConnection = true;
                     view.post(() -> {
-                        if (!isFinishing() && !isDestroyed() && offline == null) view.loadUrl(origin + "/");
+                        if (!isFinishing() && !isDestroyed() && offline == null) {
+                            watchConnection();
+                            view.loadUrl(origin + "/");
+                        }
                     });
                     return;
                 }
@@ -173,10 +192,15 @@ public final class CinemaActivity extends Activity {
 
             @Override public void onReceivedHttpError(WebView view, WebResourceRequest request,
                     WebResourceResponse error) {
-                if (request.isForMainFrame() && error.getStatusCode() >= 500) showOffline();
+                int status = error.getStatusCode();
+                if (request.isForMainFrame() && status >= 400 && status != 401) {
+                    showOffline("Ошибка HTTP " + status);
+                }
             }
         });
+        watchConnection();
         signIn.restore(() -> {
+            if (offline != null) return;
             if (state == null || !origin.equals(state.getString("serverOrigin"))
                     || web.restoreState(state) == null) web.loadUrl(origin + "/");
         });
@@ -222,8 +246,27 @@ public final class CinemaActivity extends Activity {
         showOffline(null);
     }
 
+    private void watchConnection() {
+        stopWatchingConnection();
+        connecting = new ProgressBar(this);
+        connecting.setContentDescription("Подключение к HomeCinema");
+        root.addView(connecting, new FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.CENTER));
+        web.postDelayed(connectionTimeout, CONNECTION_TIMEOUT_MS);
+    }
+
+    private void stopWatchingConnection() {
+        web.removeCallbacks(connectionTimeout);
+        if (connecting != null) {
+            root.removeView(connecting);
+            connecting = null;
+        }
+    }
+
     private void showOffline(CharSequence detail) {
         if (offline != null) return;
+        stopWatchingConnection();
+        web.stopLoading();
         LinearLayout layout = HomeCinemaUi.column(this);
         HomeCinemaUi.row(layout, HomeCinemaUi.text(this,
                 origin == null ? "Подключение к HomeCinema" : "Сервер недоступен", 28, HomeCinemaUi.TEXT, true), 0);
@@ -245,6 +288,7 @@ public final class CinemaActivity extends Activity {
                 offline = null;
                 retriedConnection = false;
                 web.setVisibility(View.VISIBLE);
+                watchConnection();
                 web.loadUrl(origin + "/");
                 web.requestFocus();
             });
@@ -401,7 +445,10 @@ public final class CinemaActivity extends Activity {
     @Override protected void onDestroy() {
         if (voiceSearch != null) voiceSearch.close();
         if (updates != null) updates.close();
-        if (web != null) web.destroy();
+        if (web != null) {
+            stopWatchingConnection();
+            web.destroy();
+        }
         super.onDestroy();
     }
 

@@ -6,12 +6,29 @@ import re
 from urllib.parse import urlsplit
 
 
-_configured_origin = os.environ.get("HOMECINEMA_ORIGIN", "").strip()
-if _configured_origin and not re.fullmatch(r"https://[a-zA-Z0-9][a-zA-Z0-9.-]*(?::443)?/?", _configured_origin):
-    raise ValueError("HOMECINEMA_ORIGIN must be an HTTPS origin on port 443")
-ORIGIN = "https://" + (urlsplit(_configured_origin).hostname or "cinema.example.test").lower()
+def configured_origin(name):
+    value = os.environ.get(name, "").strip()
+    if not value:
+        return None
+    if not re.fullmatch(r"https://[a-zA-Z0-9][a-zA-Z0-9.-]*(?::443)?/?", value):
+        raise ValueError(f"{name} must be an HTTPS origin on port 443")
+    return "https://" + urlsplit(value).hostname.lower()
+
+
+_configured_origin = configured_origin("HOMECINEMA_ORIGIN")
+ORIGIN = _configured_origin or "https://cinema.example.test"
+PUBLIC_ORIGIN = configured_origin("HOMECINEMA_PUBLIC_ORIGIN")
 SITE_HOST = urlsplit(ORIGIN).hostname
 JACKETT = os.environ.get("JACKETT_URL", "http://127.0.0.1:9117").rstrip("/")
+
+
+def request_origin(headers):
+    # The local NGINX sets this header from the requested host. Only configured origins are trusted.
+    host = headers.get("X-HomeCinema-Host")
+    if not host:
+        return ORIGIN
+    origin = "https://" + host.lower()
+    return origin if origin in {ORIGIN, PUBLIC_ORIGIN} else None
 
 
 def require_origin():

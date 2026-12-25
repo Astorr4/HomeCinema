@@ -41,10 +41,7 @@
 
     async function resolve(release, link, signal) {
         var url = '/torrserver/torrents';
-        var target = new URL(link, location.origin);
-        if (target.origin === location.origin && /^\/parser\/catalog\/torrent\/[0-9a-f]{48}$/.test(target.pathname)) {
-            link = 'http://127.0.0.1:19091' + target.pathname;
-        }
+        if (window.homecinemaTorrentLink) link = window.homecinemaTorrentLink(link);
         var result = await post(url, { action: 'add', link: link, title: release.Title || release.title,
             save_to_db: false }, signal);
         if (!/^[a-f0-9]{40}$/i.test(result.hash || '')) throw new Error('TorrServer не вернул идентификатор раздачи');

@@ -17,7 +17,7 @@ import time
 from urllib.parse import parse_qs, unquote, urlencode, urlsplit, urlunsplit
 
 
-from homecinema_config import ORIGIN, require_origin
+from homecinema_config import ORIGIN, request_origin, require_origin
 LOGIN = "/homecinema-login"
 LOGOUT = "/homecinema-logout"
 MEDIA = "/homecinema-media"
@@ -284,10 +284,11 @@ class Handler(BaseHTTPRequestHandler):
         headers = {}
         if token and not signed_in:
             headers["Set-Cookie"] = f"{COOKIE}=; Max-Age=0; {COOKIE_OPTIONS}"
+        site_origin = request_origin(self.headers) or ORIGIN
         if REMEMBER_AGENT not in self.headers.get("User-Agent", "").split():
-            link = "homecinema://connect?" + urlencode({"server": ORIGIN})
+            link = "homecinema://connect?" + urlencode({"server": site_origin})
             content += f'<a href="{escape(link, quote=True)}">Подключить приложение</a>'
-        self.page(401 if error else 200, f'<p class="origin">{escape(ORIGIN)}</p>' + content, nonce, **headers)
+        self.page(401 if error else 200, f'<p class="origin">{escape(site_origin)}</p>' + content, nonce, **headers)
 
     def login(self, values):
         access = self.server.access
@@ -332,7 +333,8 @@ class Handler(BaseHTTPRequestHandler):
         else:
             download = None
         origin = self.headers.get("Origin")
-        if access.session(self.headers) and (method in {"GET", "HEAD", "OPTIONS"} or origin in {None, ORIGIN}):
+        if access.session(self.headers) and (method in {"GET", "HEAD", "OPTIONS"}
+                or origin is None or origin == request_origin(self.headers)):
             if download:
                 self.send(204, **{"X-HomeCinema-Torrent-Hash": download[2][0]})
             else:
@@ -362,7 +364,8 @@ class Handler(BaseHTTPRequestHandler):
         return payload.decode("utf-8", errors="strict")
 
     def do_POST(self):
-        if self.headers.get("Origin") not in {None, ORIGIN}:
+        origin = self.headers.get("Origin")
+        if origin is not None and origin != request_origin(self.headers):
             self.send(403)
             return
         path = urlsplit(self.path).path

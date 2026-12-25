@@ -71,6 +71,8 @@ bash <(curl -fsSL https://raw.githubusercontent.com/Astorr4/HomeCinema/main/inst
 
 Когда сертификат будет выпущен, откройте свой домен по HTTPS и войдите с паролем, который задали в установщике.
 
+Если HomeCinema уже установлен с локальным адресом, добавьте `HOMECINEMA_PUBLIC_ORIGIN=https://homecinema.example.ru` в `/etc/homecinema/server.env` и перезапустите службы `homecinema-password` и `homecinema-aio-lampa`. В NPM укажите этот же домен. Чтобы подключить Android по этому адресу, откройте страницу входа через мобильную сеть и нажмите **Подключить приложение**.
+
 ## Браузер и Android
 
 1. Откройте в браузере адрес из строки **«HomeCinema готов»** и введите пароль. При прямом доступе к ВМ с локальным сертификатом добавьте `/etc/homecinema/tls/homecinema-lan-ca.crt` в доверенные сертификаты браузера или системы.
@@ -84,6 +86,8 @@ bash <(curl -fsSL https://raw.githubusercontent.com/Astorr4/HomeCinema/main/inst
 ```bash
 bash <(curl -fsSL https://raw.githubusercontent.com/Astorr4/HomeCinema/main/install.sh) --update
 ```
+
+Если в релизе есть новая версия APK, обновление сервера публикует её для приложения. После входа HomeCinema предложит скачать обновление. Установку нужно подтвердить в Android.
 
 Для восстановления сервера и обновления ранее установленных APK храните резервную копию `/etc/homecinema` с настройками, сертификатами и ключом подписи.
 

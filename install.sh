@@ -7,10 +7,10 @@ lampa_commit=a299315ae0c738e86c22c4b394dbddd7418cc699
 jacred_repo=https://github.com/jacred-fdb/jacred.git
 jacred_commit=80929edc2749da67e997e06e6680c5dd3ae3ca42
 torr_release=MatriX.152
-apk_release=v1.20
-apk_code=21
-apk_sha=8d007f44a931e742eaa2abef0010c9fe69af3a39386365a3f29eced5cabbc859
-server_apk_sha=48edc2dd6657bbee2fb5ea2013b205d845baea7e04694a6da86a04978cc476b4
+apk_release=v1.21
+apk_code=22
+apk_sha=83e0ea30d589e7f43ecbdcf0a8dae88fb3ba77bc45e91f1f5895053d28eb4598
+server_apk_sha=77890e80a5db1a68f934004e33aadb5963f8a537816bf535148720a69e7d1256
 config=/etc/homecinema
 state=$config/installer-state
 app=/opt/homecinema
@@ -18,6 +18,7 @@ web=/var/www/lampa
 acme=/var/lib/homecinema-acme
 site=/etc/nginx/sites-available/homecinema.conf
 enabled_site=/etc/nginx/sites-enabled/homecinema.conf
+nginx_restart=/etc/systemd/system/nginx.service.d/homecinema-restart.conf
 units=(homecinema-torrserver homecinema-password homecinema-download homecinema-search homecinema-tmdb homecinema-catalog homecinema-aio-lampa)
 snippets=(homecinema-auth-locations homecinema-download homecinema-lampa)
 
@@ -324,7 +325,7 @@ fi
 
 if [[ $update == yes ]]; then
     install -d -m 0700 "$work/backup"
-    paths=("$site" "$enabled_site" "$app/jacred-compose.yaml")
+    paths=("$site" "$enabled_site" "$nginx_restart" "$app/jacred-compose.yaml")
     if [[ -f $work/TorrServer ]]; then paths+=("$app/bin/TorrServer"); fi
     for source_file in "$server"/*.py; do paths+=("$app/${source_file##*/}"); done
     for snippet in "${snippets[@]}"; do paths+=("/etc/nginx/snippets/$snippet.conf"); done
@@ -358,6 +359,7 @@ done
 install -m 0644 "$server/homecinema-password.conf" "/etc/nginx/snippets/${snippets[0]}.conf"
 install -m 0644 "$server/homecinema-download.conf" "/etc/nginx/snippets/${snippets[1]}.conf"
 install -m 0644 "$server/nginx-lampa.conf" "/etc/nginx/snippets/${snippets[2]}.conf"
+install -D -m 0644 "$server/nginx-homecinema-restart.conf" "$nginx_restart"
 systemctl daemon-reload
 systemctl enable --now "${units[@]}"
 if [[ $update == yes ]]; then

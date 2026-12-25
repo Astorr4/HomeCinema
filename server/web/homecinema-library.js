@@ -188,7 +188,7 @@
                 var configured = new URL(app.TMDB.api(endpoint), window.location.href);
                 var url = configured.origin === window.location.origin &&
                     configured.pathname.startsWith('/homecinema-tmdb/')
-                    ? configured.href : '/tmdb-api/https://api.themoviedb.org/3/' + endpoint;
+                    ? configured.href : '/homecinema-tmdb/' + endpoint;
                 var options = { signal: signal, credentials: 'same-origin' };
                 var response;
                 try {

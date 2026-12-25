@@ -23,7 +23,7 @@ from lampa_metadata import (
     json_request, release_key, video_files,
 )
 
-from homecinema_config import ORIGIN, require_origin
+from homecinema_config import ORIGIN, request_origin, require_origin
 
 INDEXERS = "http://127.0.0.1:19091"
 TORRSERVER = "http://127.0.0.1:8090"
@@ -383,7 +383,8 @@ class Handler(BaseHTTPRequestHandler):
             return self.reply(bridge.tracks(release, for_playback=query == "playback=1"))
         if action == "native":
             # Media3 uses the signed, seekable original with every embedded track.
-            media = f"{ORIGIN}/homecinema-aio/episode-media/{ticket}/{quote(release[1], safe='')}"
+            origin = request_origin(self.headers) or ORIGIN
+            media = f"{origin}/homecinema-aio/episode-media/{ticket}/{quote(release[1], safe='')}"
             return self.reply({"url": media})
         if action == "compatible":
             return self.compatible_stream(bridge, release, query)

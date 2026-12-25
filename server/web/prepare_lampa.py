@@ -64,22 +64,26 @@ def preserve_public_client(app):
         ),
         (
             "      link: SERVER.object.MagnetUri || SERVER.object.Link,",
-            "      link: localTorrentLink(SERVER.object.MagnetUri || SERVER.object.Link),",
+            """      link: Torserver.url() === location.origin + '/torrserver' && window.homecinemaTorrentLink
+        ? window.homecinemaTorrentLink(SERVER.object.MagnetUri || SERVER.object.Link)
+        : SERVER.object.MagnetUri || SERVER.object.Link,""",
         ),
         (
-            "  function hash() {\n    Torserver.hash({",
-            r"""  function localTorrentLink(link) {
-    var path = String(link || '').slice(location.origin.length);
-    if (link && link.indexOf(location.origin + '/') === 0 &&
-        /^\/parser\/catalog\/torrent\/[0-9a-f]{48}$/.test(path) &&
-        Torserver.url() === location.origin + '/torrserver') {
-      return 'http://127.0.0.1:19091' + path;
+            "  function api$2(url) {\n    var base = Utils$1.protocol() + 'api.themoviedb.org/3/' + url;",
+            """  function api$2(url) {
+    if (Storage.field('proxy_tmdb') && proxy('tmdb_proxy_api') === location.origin + '/tmdb-api') {
+      return location.origin + '/homecinema-tmdb/' + url;
     }
-    return link;
-  }
-
-  function hash() {
-    Torserver.hash({""",
+    var base = Utils$1.protocol() + 'api.themoviedb.org/3/' + url;""",
+        ),
+        (
+            "  function image(url) {\n    var base = Utils$1.protocol() + 'image.tmdb.org/' + url;",
+            """  function image(url) {
+    if (Storage.field('proxy_tmdb') && proxy('tmdb_proxy_image') === location.origin + '/tmdb-image' &&
+        typeof url === 'string' && url.indexOf('t/p/') === 0) {
+      return location.origin + '/homecinema-posters/' + url.slice(4);
+    }
+    var base = Utils$1.protocol() + 'image.tmdb.org/' + url;""",
         ),
     )
     for original, replacement in replacements:

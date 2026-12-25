@@ -38,7 +38,25 @@ def revision(data):
 
 def preserve_public_client(app):
     app = patch_voice_search.patch(app)
+    mobile_search = r'<div class=\"navigation-bar__item\" data-action=\"search\">'
+    mobile_catalog = """<div class="navigation-bar__item" data-action="catalog">
+            <div class="navigation-bar__icon">
+                <svg><use xlink:href="#sprite-catalog"></use></svg>
+            </div>
+            <div class="navigation-bar__label">#{menu_catalog}</div>
+        </div>
+
+        """
     replacements = (
+        (mobile_search, json.dumps(mobile_catalog)[1:-1] + mobile_search),
+        (
+            """        } else if (action == 'search') {
+          Lampa.Search.open();""",
+            """        } else if (action == 'catalog') {
+          catalog();
+        } else if (action == 'search') {
+          Lampa.Search.open();""",
+        ),
         (
             """    network$d.timeout(5000);
     network$d.silent(url$6() + '/settings', function (json) {""",

@@ -70,6 +70,7 @@
             var scroll = new app.Scroll({ over: true, mask: true, step: 280, end_ratio: 1.65 });
             var shell = element('section', 'hc-library');
             var header = element('header', 'hc-library__header');
+            var carousel = element('div', 'hc-library__carousel');
             var tabs = element('div', 'hc-library__tabs');
             tabs.setAttribute('role', 'group');
             tabs.setAttribute('aria-label', 'Раздел каталога');
@@ -100,8 +101,18 @@
                 icon.firstChild.appendChild(use);
                 addChildren(button, [icon, element('span', 'menu__text', tab.label)]);
                 tabs.appendChild(button);
+                button.addEventListener('focus', function () {
+                    last = button;
+                    revealCategory(button);
+                });
                 return button;
             });
+            var previousTab = categoryArrow('‹', 'Предыдущая категория', -1);
+            var nextTab = categoryArrow('›', 'Следующая категория', 1);
+            tabs.addEventListener('scroll', updateCategoryArrows);
+            var categoryResize = window.ResizeObserver && new ResizeObserver(updateCategoryArrows);
+            if (categoryResize) categoryResize.observe(carousel);
+            else window.addEventListener('resize', updateCategoryArrows);
             var filterButton = iconControl('hc-library__filter', openFilters,
                 'M4 6h4m4 0h8M4 12h10m4 0h2M4 18h2m4 0h10M8 4v4m8 2v4m-8 2v4');
             var sortButton = iconControl('', openSort, 'M4 5h10M4 10h7M4 15h4M17 7v12m-4-4 4 4 4-4');
@@ -113,7 +124,8 @@
             });
             retry.hidden = true;
             addChildren(tools, [filterButton, sortButton]);
-            addChildren(header, [tabs, tools]);
+            addChildren(carousel, [previousTab, tabs, nextTab]);
+            addChildren(header, [carousel, tools]);
             addChildren(shell, [header, grid, status, retry]);
             scroll.append(shell);
             scroll.minus();
@@ -122,6 +134,51 @@
             function loadNext() {
                 if (!active || modalOpen || !session || session.failed || !session.feeds.some(remains)) return;
                 load(session);
+            }
+
+            function categoryArrow(symbol, label, direction) {
+                var button = element('button', 'hc-library__arrow', symbol);
+                button.type = 'button';
+                button.hidden = true;
+                button.setAttribute('aria-label', label);
+                button.addEventListener('click', function () {
+                    if (button.getAttribute('aria-disabled') === 'true') return;
+                    var positions = tabButtons.map(function (tab) { return tab.offsetLeft; });
+                    if (direction < 0) positions.reverse();
+                    var position = positions.find(function (left) {
+                        return direction * (left - tabs.scrollLeft) > 1;
+                    });
+                    if (position !== undefined) scrollCategories(position);
+                });
+                return button;
+            }
+
+            function updateCategoryArrows() {
+                var end = tabButtons[tabButtons.length - 1];
+                var overflow = end.offsetLeft + end.offsetWidth > carousel.clientWidth + 1;
+                previousTab.hidden = nextTab.hidden = !overflow;
+                previousTab.setAttribute('aria-disabled', String(tabs.scrollLeft <= 1));
+                nextTab.setAttribute('aria-disabled', String(tabs.scrollLeft + tabs.clientWidth >= tabs.scrollWidth - 1));
+            }
+
+            function scrollCategories(left) {
+                if (tabs.scrollTo) tabs.scrollTo({ left: left });
+                else tabs.scrollLeft = left;
+            }
+
+            function revealCategory(button) {
+                var left = button.offsetLeft;
+                if (left < tabs.scrollLeft || left + button.offsetWidth > tabs.scrollLeft + tabs.clientWidth) {
+                    scrollCategories(left);
+                }
+            }
+
+            function moveCategory(direction) {
+                var index = tabButtons.indexOf(last);
+                var target = tabButtons[index + direction];
+                if (index < 0 || !target || nextTab.hidden) return false;
+                refreshFocus(target);
+                return true;
             }
 
             function element(tag, classes, text) {
@@ -143,6 +200,7 @@
                 }).on('hover:focus', function () {
                     if (!shell.contains(node)) return;
                     last = node;
+                    if (node.parentNode === tabs) revealCategory(node);
                     scroll.update(node);
                 });
                 return node;
@@ -176,6 +234,7 @@
             function refreshFocus(target) {
                 if (dead || !app.Controller.own(component)) return;
                 var root = scroll.render(true);
+                if (target && target.parentNode === tabs) revealCategory(target);
                 app.Controller.collectionSet(root, false, true);
                 app.Controller.collectionFocus(target && shell.contains(target) ? target : tabButtons[tabIndex], root, true);
             }
@@ -539,14 +598,18 @@
             this.create = function () {};
             this.start = function () {
                 active = true;
+                updateCategoryArrows();
                 app.Controller.add('content', {
                     link: component, invisible: true,
                     toggle: function () { refreshFocus(last); },
                     left: function () {
+                        if (moveCategory(-1)) return;
                         if (window.Navigator.canmove('left')) window.Navigator.move('left');
                         else app.Controller.toggle('menu');
                     },
-                    right: function () { window.Navigator.move('right'); },
+                    right: function () {
+                        if (!moveCategory(1)) window.Navigator.move('right');
+                    },
                     up: function () {
                         if (window.Navigator.canmove('up')) window.Navigator.move('up');
                         else app.Controller.toggle('head');
@@ -566,6 +629,8 @@
             this.destroy = function () {
                 dead = true;
                 active = false;
+                if (categoryResize) categoryResize.disconnect();
+                else window.removeEventListener('resize', updateCategoryArrows);
                 clearTimeout(nextPageTimer);
                 if (session) session.abort.abort();
                 scroll.destroy();
@@ -578,6 +643,8 @@
             if (!app.Component.get(COMPONENT)) app.Component.add(COMPONENT, createLibrary(app, openCard));
         },
         open: function (app, openCard) {
+            var current = app.Activity.active();
+            if (current && current.component === COMPONENT) return;
             this.register(app, openCard);
             app.Activity.push({ title: 'Каталог', component: COMPONENT, source: 'tmdb', url: '', page: 1 });
         }

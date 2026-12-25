@@ -65,6 +65,16 @@
     box-sizing: border-box;
 }
 
+body.true--mobile:not(.orientation--landscape) .navigation-bar__body {
+    padding-inline: 0.5em;
+}
+
+body.true--mobile:not(.orientation--landscape) .navigation-bar__item {
+    flex: 1 1 0;
+    min-width: 0;
+    text-align: center;
+}
+
 @media (max-width: 767px) {
     .explorer__files .torrent-filter {
         flex-wrap: wrap;

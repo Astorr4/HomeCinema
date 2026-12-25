@@ -6,20 +6,67 @@
 
 .hc-library__header {
     display: flex;
-    flex-wrap: wrap;
-    justify-content: space-between;
     align-items: center;
-    gap: 0.65em 1em;
+    gap: 0.5em;
     margin-bottom: 0.9em;
     padding-bottom: 0.66em;
     border-bottom: 1px solid #35424a;
 }
 
+.hc-library__carousel {
+    display: flex;
+    align-items: stretch;
+    flex: 1 1 0;
+    min-width: 0;
+}
+
 .hc-library__tabs,
 .hc-library__tools {
     display: flex;
-    flex-wrap: wrap;
     gap: 0.4em;
+}
+
+.hc-library__tabs {
+    position: relative;
+    flex: 1 1 0;
+    min-width: 0;
+    overflow-x: auto;
+    overflow-y: hidden;
+    overscroll-behavior-x: contain;
+    scroll-behavior: smooth;
+    scroll-snap-type: x proximity;
+    scrollbar-width: none;
+}
+
+.hc-library__tabs::-webkit-scrollbar { display: none; }
+
+.hc-library__tabs > .hc-library__tab {
+    flex: none;
+    scroll-snap-align: start;
+}
+
+.hc-library__tools { flex: none; }
+
+.hc-library__arrow {
+    flex: 0 0 28px;
+    min-height: 44px;
+    padding: 0;
+    border: 0;
+    border-radius: 0.45em;
+    background: transparent;
+    color: #f0f3f6;
+    font: inherit;
+    font-size: 1.65em;
+    line-height: 1;
+    cursor: pointer;
+}
+
+.hc-library__arrow[hidden] { display: none; }
+.hc-library__arrow[aria-disabled="true"] { opacity: 0.32; cursor: default; }
+.hc-library__arrow:focus-visible { outline: 2px solid currentColor; outline-offset: -2px; }
+
+@media (prefers-reduced-motion: reduce) {
+    .hc-library__tabs { scroll-behavior: auto; }
 }
 
 .hc-library__tool,
@@ -68,8 +115,10 @@
 }
 
 .hc-library__tab .menu__ico {
-    width: 1.17em;
-    height: 1.17em;
+    width: 1.55em;
+    height: 1.55em;
+    min-width: 26px;
+    min-height: 26px;
     margin: 0 0.48em 0 0;
 }
 
@@ -92,8 +141,10 @@
 }
 
 .hc-library__icon-button .menu__ico {
-    width: 1.28em;
-    height: 1.28em;
+    width: 1.75em;
+    height: 1.75em;
+    min-width: 30px;
+    min-height: 30px;
     margin: 0;
 }
 
@@ -292,9 +343,7 @@
 }
 
 @media (max-width: 560px) {
-    .hc-library__tabs { gap: 0.23em; }
-    .hc-library__tab { padding-inline: 0.48em; font-size: 0.95em; }
-    .hc-library__tools { margin-left: auto; }
+    .hc-library__tab { padding-inline: 0.48em; }
     .hc-library__grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
 

@@ -18,6 +18,7 @@ import android.os.Handler;
 import android.os.Looper;
 import android.os.SystemClock;
 import android.provider.Settings;
+import android.util.Log;
 import android.webkit.CookieManager;
 import android.widget.Button;
 import android.widget.Toast;
@@ -50,6 +51,7 @@ import java.util.function.IntConsumer;
 
 final class AppUpdates {
     static final String PUBLIC_UPDATES = "/homecinema-updates/";
+    private static final String TAG = "HomeCinemaUpdates";
     private static final long MAX_APK = 128L * 1024 * 1024;
     private static final long CHECK_INTERVAL_MS = 60 * 60 * 1000;
     private static final int INSTALL_PERMISSION = 2;
@@ -82,6 +84,7 @@ final class AppUpdates {
     private int downloadAttempt;
     private File ready;
     private File installing;
+    private volatile int installSession = -1;
     private Intent confirmation;
     private boolean receiverRegistered;
 
@@ -161,7 +164,7 @@ final class AppUpdates {
             Intent pending = confirmation;
             confirmation = null;
             try {
-                activity.startActivityForResult(pending, INSTALL_APK);
+                activity.startActivity(pending);
             } catch (ActivityNotFoundException | SecurityException ignored) {
                 finishInstall();
                 toast("Android не смог открыть установщик HomeCinema.");
@@ -307,15 +310,21 @@ final class AppUpdates {
         int id = -1;
         try {
             id = installer.createSession(params);
-            try (PackageInstaller.Session session = installer.openSession(id);
-                    InputStream input = new java.io.FileInputStream(apk);
-                    OutputStream output = session.openWrite("base.apk", 0, apk.length())) {
-                copy(input, output, apk.length(), null);
-                session.fsync(output);
-                output.close();
+            installSession = id;
+            try (PackageInstaller.Session session = installer.openSession(id)) {
+                try (InputStream input = new java.io.FileInputStream(apk);
+                        OutputStream output = session.openWrite("base.apk", 0, apk.length())) {
+                    if (copy(input, output, apk.length(), null) != apk.length()) {
+                        throw new IOException("Incomplete APK in install session");
+                    }
+                    session.fsync(output);
+                }
                 session.commit(result.getIntentSender());
             }
-        } catch (IOException | RuntimeException ignored) {
+        } catch (IOException | RuntimeException error) {
+            Log.w(TAG, "Could not stage APK in PackageInstaller", error);
+            // Abandoning a session also sends a result. It must not delete the file used by the fallback.
+            installSession = -1;
             if (id >= 0) {
                 try { installer.abandonSession(id); } catch (RuntimeException alreadyClosed) { }
             }
@@ -331,7 +340,8 @@ final class AppUpdates {
     }
 
     private void onInstallStatus(Intent result) {
-        if (installing == null || closed) return;
+        if (installing == null || closed || installSession < 0
+                || result.getIntExtra(PackageInstaller.EXTRA_SESSION_ID, -1) != installSession) return;
         int status = result.getIntExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE);
         if (status == PackageInstaller.STATUS_PENDING_USER_ACTION) {
             confirmation = result.getParcelableExtra(Intent.EXTRA_INTENT);
@@ -348,6 +358,7 @@ final class AppUpdates {
 
     private void finishInstall() {
         confirmation = null;
+        installSession = -1;
         if (installing != null) installing.delete();
         installing = null;
     }
